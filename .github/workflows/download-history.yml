@@ -80,6 +80,36 @@ jobs:
           print("%s: %s = %d cumulative downloads" % (day, repo, total))
           PY
 
+      # The README's coverage line quotes the rule count. Keep it in step with the
+      # rules badge (badges/rules.json in agent-reliability-rules), rounded down to
+      # the ten ("458" -> "450+"). The line changes only when that number changes.
+      - name: Refresh the README rule count from the rules badge
+        run: |
+          python - <<'PY'
+          import datetime, json, re, urllib.request
+
+          url = "https://raw.githubusercontent.com/trustabl/agent-reliability-rules/main/badges/rules.json"
+          with urllib.request.urlopen(url, timeout=30) as r:
+              n = int(json.load(r)["message"]) // 10 * 10
+
+          path = "README.md"
+          with open(path, encoding="utf-8", newline="") as f:
+              text = f.read()
+          line = re.compile(r"^(Agent reliability coverage as of )[A-Z][a-z]{2} \d{4}(: )(\d+)(\+ rules)", re.M)
+          m = line.search(text)
+          if not m:
+              print("::warning::README coverage line not found; rule count left as is")
+          elif int(m.group(3)) == n:
+              print("README already says %d+ rules" % n)
+          else:
+              month = datetime.date.today().strftime("%b %Y")
+              new = "%s%s%s%d%s" % (m.group(1), month, m.group(2), n, m.group(4))
+              text = text[:m.start()] + new + text[m.end():]
+              with open(path, "w", encoding="utf-8", newline="") as f:
+                  f.write(text)
+              print("README: %s+ -> %d+ rules (as of %s)" % (m.group(3), n, month))
+          PY
+
       # main is protection-gated: a direct push is rejected with GH013
       # ("changes must be made through a pull request"). So the snapshot lands via
       # a PR instead. create-pull-request reuses ONE rolling branch/PR and updates
@@ -89,14 +119,17 @@ jobs:
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          add-paths: .github/stats/download-history.json
+          add-paths: |
+            .github/stats/download-history.json
+            README.md
           branch: chore/download-history
           base: main
           commit-message: "chore: record weekly download snapshot"
           title: "chore: weekly download-history snapshot"
           body: |
             Automated weekly snapshot of cumulative release-asset downloads.
-            Updates `.github/stats/download-history.json` — safe to merge.
+            Updates `.github/stats/download-history.json` and, when the rules badge
+            count changes, the rule count in the README coverage line. Safe to merge.
           author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           committer: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
           delete-branch: false
