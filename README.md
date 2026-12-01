@@ -33,13 +33,14 @@ Found this useful? A ⭐ helps it get discovered.
 <a id="trustabl-partners"></a>
 <h2 align="center">Trustabl partners — install from the catalogue you already use</h2>
 <p align="center">
-  <sub>One agent reliability engine, ten front doors.</sub>
+  <sub>One agent reliability engine, twelve front doors.</sub>
 </p>
 
 <table align="center">
   <tr>
     <td align="center" width="200">
       <a href="https://registry.modelcontextprotocol.io/?q=trustabl"><b>MCP Registry</b></a> &middot;
+      <a href="https://glama.ai/mcp/servers/trustabl/agent-reliability-analyzer"><b>Glama</b></a> &middot;
       <a href="https://mcprush.com/trustabl"><b>mcprush</b></a><br>
       <sub>Scan from any<br>MCP-aware client</sub>
     </td>
@@ -59,8 +60,9 @@ Found this useful? A ⭐ helps it get discovered.
       <sub>Findings as you<br>write, in the editor</sub>
     </td>
     <td align="center">
-      <a href="https://cursor.directory/plugins/trustabl"><b>Cursor</b></a><br>
-      <sub>Same scan, wired<br>in as an MCP server</sub>
+      <a href="https://cursor.directory/plugins/trustabl"><b>Cursor</b></a> &middot;
+      <a href="https://geminicli.com/extensions/?name=trustablagent-reliability-analyzer"><b>Gemini CLI</b></a><br>
+      <sub>Same scan, wired in as<br>an MCP server or extension</sub>
     </td>
     <td align="center">
       <a href="https://github.com/trustabl/agent-reliability-analyzer/releases"><b>CLI</b></a><br>
@@ -79,6 +81,20 @@ Found this useful? A ⭐ helps it get discovered.
     <td align="center">
       <a href="https://bitbucket.org/hoolisoftware/trustabl-pipe"><b>Bitbucket</b></a><br>
       <sub>Official pipe, no<br>install step needed</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="https://marketplace.visualstudio.com/items?itemName=Trustabl.trustabl-azure-devops-extension"><b>Azure DevOps</b></a><br>
+      <sub>Pipeline task with<br>a severity gate</sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/trustabl/trustabl-aws"><b>AWS CodePipeline</b></a><br>
+      <sub>CodeBuild step for<br>CodePipeline and CodeCatalyst</sub>
+    </td>
+    <td align="center">
+      <a href="https://www.npmjs.com/package/@trustabl/code-execution-agent-reliability-analyzer"><b>Code execution</b></a><br>
+      <sub>Your agent writes and runs<br>code that calls the scanner</sub>
     </td>
   </tr>
 </table>
