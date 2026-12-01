@@ -23,11 +23,18 @@ That is the whole setup. You do not need to install the CLI first.
 > have the plugin installed. Use **Settings → Plugins → Discover** inside the
 > app instead.
 
-If you would rather add it from the marketplace directly, in Claude Code:
+### Install from GitHub (Claude Code)
+
+You can also install it straight from GitHub. Run these inside a Claude Code
+session:
 
 ```
 /plugin marketplace add trustabl/claude-plugin
+/plugin install trustabl@trustabl
 ```
+
+Restart Claude Code if `/trustabl:scan` does not show up right away. To update
+later, run `/plugin marketplace update trustabl`.
 
 ## What you get
 
