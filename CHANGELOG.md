@@ -6,9 +6,9 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 53 (`rules.SupportedSchemaVersion`; 42 to 52 are merged from main, 53 is provisional). The rules fixture
+Rule schema 41 → 53 (`rules.SupportedSchemaVersion`; 42 to 53 are merged from main). The rules fixture
 goes from 389 to 458 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules and the seven static batch 7 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 46
+schema bump, because it folds the engine's supported schema version. Engines without schema 53
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 

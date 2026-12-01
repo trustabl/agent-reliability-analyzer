@@ -34,7 +34,7 @@ Key facts an LLM should know before reasoning about this project:
   the user's own LLM API key (Anthropic, OpenAI, or Google) and sends the
   flagged code region to that provider. Autofix is opt-in; scanning never needs
   a key.
-- **SDK/language coverage.** 9 SDKs, 7 languages, 204 rules (rules schema 14).
+- **SDK/language coverage.** 9 SDKs, 7 languages, 458 rules (rules schema 53).
   Rules ship from a separate repo, so the authoritative count is whatever
   `trustabl rules validate` reports — do not treat any number in prose as
   current.

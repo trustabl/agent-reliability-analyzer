@@ -1514,7 +1514,7 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   uses import statements; unresolvable references are flagged `External=true`.
   Hosted-tool dispatch is SDK-aware: OpenAI agents are matched against
   `HostedToolClasses` (11 classes); Google ADK agents against
-  `ADKHostedToolClasses` (13 classes, `adk_hosted_tools.go`); CrewAI agents
+  `ADKHostedToolClasses` (15 classes, `adk_hosted_tools.go`); CrewAI agents
   against `CrewAIHostedToolClasses` (13 classes, `crewai_hosted_tools.go`); and
   Pydantic AI agents against `PydanticAIHostedToolClasses` (4 classes,
   `pydantic_ai_hosted_tools.go`) — but Pydantic native tools live under the
@@ -1640,7 +1640,7 @@ in tree-sitter terms).
 ### Steps 3–4 — Policy selection and analysis ([internal/rules/](internal/rules/) + [internal/analysis/detectors/](internal/analysis/detectors/))
 
 Detection is **YAML-driven**. The `internal/analysis/detectors` package owns
-five typed interfaces and the `Registry` runtime; concrete detectors are
+six typed interfaces and the `Registry` runtime; concrete detectors are
 produced by `internal/rules` from the YAML policy files resolved out of the
 external rules repository (see §2 — Rule resolution).
 
@@ -2748,10 +2748,10 @@ top-level `manifest.yaml`. Tests inject `testdata/rules-fixture/` via
 
 ### Detector interface boundary ([detectors/detector.go](internal/analysis/detectors/detector.go))
 
-The `detectors` package is interface + runtime only. It owns five typed
-interfaces — `ToolDetector`, `AgentDetector`, `RepoDetector`, `SubagentDetector`, `SkillDetector` — and the
+The `detectors` package is interface + runtime only. It owns six typed
+interfaces — `ToolDetector`, `AgentDetector`, `RepoDetector`, `SubagentDetector`, `SkillDetector`, `SlashCommandDetector` — and the
 `Registry` type that runs them. `Registry.New(tool, agent, repo, subagent, skill []…)` accepts
-five slices; `Run`, `Subset(cats…)`, `ApplicableCategories`, and `Count`
+five slices (`WithSlashCommand` adds the sixth); `Run`, `Subset(cats…)`, `ApplicableCategories`, and `Count`
 operate on the union. There is no single `Detector` interface and no
 `Singleton` flag — scope is now an explicit choice at construction time.
 
