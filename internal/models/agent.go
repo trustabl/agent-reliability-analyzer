@@ -266,28 +266,29 @@ type SubagentDef struct {
 // SKILL.md body that installs a package with no exact version or pipes a remote
 // script to a shell (CSKILL-091).
 type SkillDef struct {
-	Name                   string        `json:"name"`
-	Description            string        `json:"description,omitempty"`
-	AllowedTools           []string      `json:"allowed_tools,omitempty"`
-	ToolGrants             []ToolGrant   `json:"tool_grants,omitempty"`
-	DisallowedTools        []string      `json:"disallowed_tools,omitempty"`
-	ArgumentHint           string        `json:"argument_hint,omitempty"`
-	DisableModelInvocation bool          `json:"disable_model_invocation,omitempty"`
-	UserInvocable          *bool         `json:"user_invocable,omitempty"`
-	Context                string        `json:"context,omitempty"`
-	Agent                  string        `json:"agent,omitempty"`
-	HasHooks               bool          `json:"has_hooks,omitempty"`
-	DynamicExecCommands    []string      `json:"dynamic_exec_commands,omitempty"`
-	HasShellExec           bool          `json:"has_shell_exec,omitempty"`
-	ExternalURLs           []string      `json:"external_urls,omitempty"`
-	InjectionMarkers       []string      `json:"injection_markers,omitempty"`
-	HasCredentialLiteral   bool          `json:"has_credential_literal,omitempty"`
-	HasDynamicArgs         bool          `json:"has_dynamic_args,omitempty"`
-	ReferencesSkills       []string      `json:"references_skills,omitempty"`
-	BundledFiles           []BundledFile `json:"bundled_files,omitempty"`
-	BodyUnpinnedInstall    bool          `json:"body_unpinned_install,omitempty"`
-	Body                   string        `json:"-"` // raw SKILL.md body text; in-memory only, never serialized
-	Location                             // file_path = SKILL.md path
+	Name                       string        `json:"name"`
+	Description                string        `json:"description,omitempty"`
+	AllowedTools               []string      `json:"allowed_tools,omitempty"`
+	ToolGrants                 []ToolGrant   `json:"tool_grants,omitempty"`
+	DisallowedTools            []string      `json:"disallowed_tools,omitempty"`
+	ArgumentHint               string        `json:"argument_hint,omitempty"`
+	DisableModelInvocation     bool          `json:"disable_model_invocation,omitempty"`
+	UserInvocable              *bool         `json:"user_invocable,omitempty"`
+	Context                    string        `json:"context,omitempty"`
+	Agent                      string        `json:"agent,omitempty"`
+	HasHooks                   bool          `json:"has_hooks,omitempty"`
+	DynamicExecCommands        []string      `json:"dynamic_exec_commands,omitempty"`
+	HasShellExec               bool          `json:"has_shell_exec,omitempty"`
+	ExternalURLs               []string      `json:"external_urls,omitempty"`
+	InjectionMarkers           []string      `json:"injection_markers,omitempty"`
+	HasCredentialLiteral       bool          `json:"has_credential_literal,omitempty"`
+	HasDynamicArgs             bool          `json:"has_dynamic_args,omitempty"`
+	ReferencesSkills           []string      `json:"references_skills,omitempty"`
+	BundledFiles               []BundledFile `json:"bundled_files,omitempty"`
+	BodyUnpinnedInstall        bool          `json:"body_unpinned_install,omitempty"`
+	BodyDownloadExecUnverified bool          `json:"body_download_exec_unverified,omitempty"`
+	Body                       string        `json:"-"` // raw SKILL.md body text; in-memory only, never serialized
+	Location                                 // file_path = SKILL.md path
 }
 
 // BundledFile is one non-SKILL.md file shipped in a skill's directory tree. Kind
@@ -315,10 +316,13 @@ type BundledFile struct {
 	// facts set only for Kind "script" outside test paths (CSKILL-088, 089, 091).
 	// Opaque names the kind of opaque content a file holds ("archive", "native
 	// binary", "webassembly" or "bytecode") and is set for any kind (CSKILL-090).
-	DecodesAndExecutes bool   `json:"decodes_and_executes,omitempty"`
-	DestructiveCommand bool   `json:"destructive_command,omitempty"`
-	UnpinnedInstall    bool   `json:"unpinned_install,omitempty"`
-	Opaque             string `json:"opaque,omitempty"`
+	DecodesAndExecutes bool `json:"decodes_and_executes,omitempty"`
+	DestructiveCommand bool `json:"destructive_command,omitempty"`
+	UnpinnedInstall    bool `json:"unpinned_install,omitempty"`
+	// DownloadExecUnverified is set for a script that downloads a file and installs or runs it with no hash
+	// or signature check between (CSKILL-095).
+	DownloadExecUnverified bool   `json:"download_exec_unverified,omitempty"`
+	Opaque                 string `json:"opaque,omitempty"`
 	// PrintsSecret is set for a Python script (outside test paths) in which a secret-named
 	// environment value reaches print or a stdout write inside one function or the module body
 	// (CSKILL-094); PrintsSecretLine is the 1-indexed line of that call.

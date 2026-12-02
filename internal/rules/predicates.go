@@ -1401,6 +1401,20 @@ func PredSkillUnpinnedInstall(s models.SkillDef) bool {
 	return false
 }
 
+// PredSkillDownloadExecUnverified reports whether the SKILL.md code blocks or any bundled script
+// downloads a file and installs or runs it with no hash or signature check between.
+func PredSkillDownloadExecUnverified(s models.SkillDef) bool {
+	if s.BodyDownloadExecUnverified {
+		return true
+	}
+	for _, b := range s.BundledFiles {
+		if b.Kind == "script" && b.DownloadExecUnverified {
+			return true
+		}
+	}
+	return false
+}
+
 // sideEffectingSkillTools are the auto-approved tools that act with side effects
 // or exfiltrate; a read-only-sounding description that grants any of them
 // misrepresents the skill.

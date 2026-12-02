@@ -760,6 +760,10 @@ func (e *taintEngine) pyExpr(n *sitter.Node, st taintState, depth int) []taintOr
 		if e.mode.readsEnvSecrets() && v != nil && e.canon(astutil.NodeText(v, e.src)) == "os.environ" {
 			return e.envSecret(n.ChildByFieldName("subscript"), n)
 		}
+		if v != nil && pyReflectTable(astutil.NodeText(v, e.src)) {
+			// globals()[param] selects a name in the module namespace.
+			return asSel(e.pyExpr(n.ChildByFieldName("subscript"), st, d))
+		}
 		if sub := n.ChildByFieldName("subscript"); sub != nil && sub.Type() == "slice" {
 			// A slice of a secret is a part of it, as in key[:4]; the pass does not follow it.
 			return dropKind(dropElem(e.pyExpr(v, st, d)), models.SourceSecretEnv)
@@ -806,6 +810,20 @@ func (e *taintEngine) pyCallExpr(n *sitter.Node, st taintState, d int) []taintOr
 	}
 	if e.mode == modeRepoLLM && isPyLLMCall(e.canon(txt)) {
 		return []taintOrigin{{param: txt, kind: models.SourceLLMOutput, srcLine: astutil.NodeLine(n)}}
+	}
+	switch c := e.canon(txt); c {
+	case "getattr", "builtins.getattr", "operator.methodcaller", "methodcaller":
+		// The callable is chosen by the second argument of getattr and the first of methodcaller.
+		idx := 1
+		if strings.HasSuffix(c, "methodcaller") {
+			idx = 0
+		}
+		if args != nil && int(args.NamedChildCount()) > idx {
+			if arg := args.NamedChild(idx); arg.Type() != "keyword_argument" {
+				return asSel(e.pyExpr(arg, st, d))
+			}
+		}
+		return nil
 	}
 	if fn.Type() == "attribute" {
 		recv := fn.ChildByFieldName("object")
@@ -955,4 +973,17 @@ func isPyLLMCall(c string) bool {
 		return strings.Contains(r, "llm") || r == "model" || r == "chat_model" || r == "chatmodel" || r == "chat"
 	}
 	return false
+}
+
+// pyReflectTable reports a subscript base that holds every name in a namespace: globals(), locals(),
+// vars(x), sys.modules, builtins.__dict__. A dict literal or a module-level table is not one; it is
+// an allowlist the author wrote.
+func pyReflectTable(txt string) bool {
+	txt = strings.TrimSpace(txt)
+	for _, p := range []string{"globals()", "locals()", "sys.modules", "__builtins__", "builtins.__dict__"} {
+		if txt == p {
+			return true
+		}
+	}
+	return strings.HasPrefix(txt, "vars(") && strings.HasSuffix(txt, ")")
 }

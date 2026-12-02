@@ -6,14 +6,28 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 53 (`rules.SupportedSchemaVersion`; 42 to 53 are merged from main). The rules fixture
-goes from 389 to 458 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules and the seven static batch 7 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 53
+Rule schema 41 → 54 (`rules.SupportedSchemaVersion`; 42 to 53 are merged from main, 54 is static batch 9). The rules fixture
+goes from 389 to 460 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules and the two static batch 9 rules below). `ScanID` changes, as with every
+schema bump, because it folds the engine's supported schema version. Engines without schema 54
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 
 ### Added
 
+- **Static batch 9: unverified download-and-run in a skill and a parameter that selects the callable (rule schema 53 → 54; +2 rules, two predicates).**
+  Skill scope: **CSKILL-095** (medium, 0.5, `claude_skill/skill_bundled_content.yaml`, `skill_download_exec_unverified`,
+  `SkillDef.BodyDownloadExecUnverified` and `BundledFile.DownloadExecUnverified`, facts in `analysis/skills_content.go`) flags a shell
+  code block of SKILL.md or a bundled script (outside test paths) that downloads a file to a path (curl or wget with `-o`/`-O`/`--output`,
+  `Invoke-WebRequest` or `Invoke-RestMethod` with `-OutFile`, `Start-BitsTransfer`, `WebClient.DownloadFile`) and later installs or runs it
+  with no hash or signature command in between. A curl or wget piped to a shell writes no file and stays with CSKILL-091. Tool scope: **MCP-224**
+  (high, 0.4, `mcp/param_flow_sinks.yaml`, Python) over `tool_param_reaches_reflect_call`: the taint pass gains the `reflect_call` sink
+  (`getattr(obj, param)(...)` or a name bound to it, `operator.methodcaller(param)`, `globals()[param](...)`, `vars(obj)[param](...)`,
+  `importlib.import_module(param)`, `__import__(param)`); a name built with a prefix is not flagged. `tool_source_reaches_sink` keeps its closed
+  sink set: a build below 54 rejects an unknown sink value and fails to load the pack, so the new sink has its own predicate and a build below
+  54 skips MCP-224 with META-005. A callable the parameter selected is not tainted for any other sink, and `ToolDef.TaintFlows` gains
+  `reflect_call` entries for tools that have one. Not built: TypeScript `obj[param]()` and `import(param)`, and per-SDK clones of MCP-224; CI-008 (the Depi post says the cache write
+  no longer works for workflows on issue comments, `pull_request_target` and similar events and names no trigger where it still works);
+  the sheet row for OAuth issuer pinning (MCP-037) is closed without a rule. Engines without schema 54 skip these rules with META-005.
 - **Static batch 7: secret, model-output and parameter sources for the taint pass (rule schema 51 → 53; +7 rules, four predicates).**
   The taint pass gains the sources `secret_env` (an environment variable read by a literal name that passes
   `analysis.IsSecretEnvName`), `llm_output` (the result of a fixed list of chat-model SDK calls) and `handler_param`

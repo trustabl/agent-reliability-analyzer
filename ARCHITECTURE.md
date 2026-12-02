@@ -724,6 +724,15 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `handler_param` to the `resume` keyword of `ClaudeAgentOptions`. `SkillScriptPrintsSecret` runs the pass over a Python
   skill script (module-level assignments visible inside functions) and stamps `BundledFile.PrintsSecret`. Predicates:
   `tool_flow_reaches_sink`, `repo_source_reaches_sink`, `skill_bundled_script_prints_secret`.
+- **Static batch 9 facts (schema 54).** `skill_download_exec_unverified` reads `SkillDef.BodyDownloadExecUnverified` and
+  `BundledFile.DownloadExecUnverified` (`analysis/skills_content.go`): statements are split at `&&`, `||`, `;` and pipes, a download
+  statement records the file name it writes, a later statement that installs or runs that name sets the fact, and a hash or signature
+  word in any statement between the two clears the pending names. `tool_param_reaches_reflect_call` reads `reflect_call` flows from the
+  taint pass: `getattr` with a second argument, `operator.methodcaller` with a first argument, and a subscript of `globals()`, `locals()`,
+  `vars(x)` or `sys.modules` give the parameter's origins a `sel` mark (a callable the parameter selected); a call whose callee carries the
+  mark, and `import_module` or `__import__` of a parameter, are recorded as `reflect_call`. `record` drops a `sel` origin for each other sink
+  class, and an origin built by joining the parameter with other text is not recorded, so the batch 6 and 7 flows are unchanged.
+  `reflect_call` is not a value of `tool_source_reaches_sink`, because a build below 54 rejects an unknown value there.
 - **TypeScript OpenAI tool claims** (`ts_claim_use.go`, schema 35) —
   `extractTSOpenAITool` calls `stampTSOpenAIClaim`, which stamps `claim_use`
   when the zod `parameters` declare `claim` and `execute` is an inline function

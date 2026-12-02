@@ -305,7 +305,234 @@ func scriptFacts(bf *models.BundledFile, name string, content []byte) {
 	bf.DecodesAndExecutes = scriptDecodesAndExecutes(code)
 	bf.DestructiveCommand = scriptDestructiveCommand(code)
 	bf.UnpinnedInstall = textUnpinnedInstall(code, true)
+	bf.DownloadExecUnverified = textDownloadExecUnverified(code)
 	if line := SkillScriptPrintsSecret(name, content); line > 0 {
 		bf.PrintsSecret, bf.PrintsSecretLine = true, line
 	}
+}
+
+// ── CSKILL-095: downloaded file installed or run with no hash or signature check ─
+
+// downloadCommandWords name the programs that fetch a file. The check reads the command word of a
+// statement, so a message that only names one (echo "curl -o ...") is not a download.
+var downloadCommandWords = map[string]bool{
+	"curl": true, "curl.exe": true, "wget": true, "wget.exe": true, "iwr": true, "invoke-webrequest": true,
+	"irm": true, "invoke-restmethod": true, "start-bitstransfer": true,
+}
+
+// verifyRe matches a hash or signature check anywhere in a statement. Any such word between a
+// download and its use clears the download; the check does not judge what the value is compared with.
+var verifyRe = regexp.MustCompile(`(?i)\b(?:sha(?:1|224|256|384|512)sum|sha(?:1|224|256|384|512)|shasum|md5sum|md5|b2sum|get-filehash|get-authenticodesignature|openssl\s+(?:dgst|sha|md5)|certutil\b[^\n]*-hashfile|gpgv?2?|cosign\s+verify[a-z-]*|minisign|signify|codesign|spctl|pkgutil\s+--check-signature|signtool\s+verify|rpm\s+(?:-K|--checksig)|slsa-verifier|gh\s+attestation\s+verify|checksum)\b`)
+
+// installerCommands install the file they are given; interpreterCommands run the first file argument.
+var (
+	installerCommands = map[string]bool{
+		"installer": true, "dpkg": true, "rpm": true, "msiexec": true, "msiexec.exe": true, "apt": true, "apt-get": true,
+		"dnf": true, "yum": true, "zypper": true, "pip": true, "pip3": true, "snap": true,
+	}
+	interpreterCommands = map[string]bool{
+		"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "python": true, "python3": true, "node": true,
+		"perl": true, "ruby": true, "php": true, "pwsh": true, "powershell": true, "powershell.exe": true, "source": true, ".": true,
+		"cmd": true, "cmd.exe": true,
+	}
+	anyArgExecCommands = map[string]bool{"start-process": true, "start": true, "call": true, "&": true, "invoke-item": true, "ii": true}
+	leadWords          = map[string]bool{
+		"if": true, "!": true, "then": true, "do": true, "else": true, "elif": true, "while": true, "until": true,
+		"{": true, "(": true, "time": true, "sudo": true, "doas": true, "env": true, "command": true, "exec": true, "nohup": true,
+		"$": true, "@": true,
+	}
+	stmtSplitRe     = regexp.MustCompile(`&&|\|\||[;|\n]`)
+	psDownloadFile  = regexp.MustCompile(`(?i)\.DownloadFile\(\s*[^,]+,\s*([^)]+?)\s*\)`)
+	continuationRe  = regexp.MustCompile("(?:\\\\|`)[ \t]*\r?\n")
+	shellQuoteStrip = strings.NewReplacer(`"`, "", `'`, "")
+)
+
+// commandTokens returns the tokens of a statement with quotes removed and the leading control
+// words, `sudo` and its flags, and `VAR=value` assignments dropped.
+func commandTokens(stmt string) []string {
+	toks := strings.Fields(shellQuoteStrip.Replace(stmt))
+	for len(toks) > 0 {
+		t := strings.ToLower(toks[0])
+		switch {
+		case leadWords[t]:
+			toks = toks[1:]
+			for len(toks) > 0 && strings.HasPrefix(toks[0], "-") && (t == "sudo" || t == "doas" || t == "env") {
+				toks = toks[1:]
+			}
+		case strings.Contains(t, "=") && !strings.HasPrefix(t, "-") && !strings.Contains(t, "/") && !strings.HasPrefix(t, "$"):
+			toks = toks[1:]
+		default:
+			return toks
+		}
+	}
+	return toks
+}
+
+// pathBase returns the final element of a path or URL token with a query string and any leading
+// "./" removed, or "" when the token is stdout, /dev/null or empty.
+func pathBase(tok string) string {
+	tok = strings.Trim(tok, "()")
+	if i := strings.IndexAny(tok, "?#"); i >= 0 && strings.Contains(tok, "://") {
+		tok = tok[:i]
+	}
+	tok = strings.TrimRight(tok, "/\\")
+	if i := strings.LastIndexAny(tok, "/\\"); i >= 0 {
+		tok = tok[i+1:]
+	}
+	if tok == "" || tok == "-" || tok == "." || tok == ".." || tok == "null" {
+		return ""
+	}
+	return tok
+}
+
+// downloadTargets returns the file names a download statement writes: the -o or -O target of curl,
+// the -O target of wget or the URL name wget saves, -OutFile or -Destination of the PowerShell
+// cmdlets, and the path argument of WebClient.DownloadFile. A download to stdout names nothing.
+func downloadTargets(stmt string, toks []string) []string {
+	if m := psDownloadFile.FindStringSubmatch(stmt); m != nil && len(toks) > 0 && !echoLike(toks[0]) {
+		if b := pathBase(shellQuoteStrip.Replace(m[1])); b != "" {
+			return []string{b}
+		}
+	}
+	if len(toks) == 0 || !downloadCommandWords[strings.ToLower(toks[0])] {
+		return nil
+	}
+	var out []string
+	add := func(p string) {
+		if b := pathBase(p); b != "" {
+			out = append(out, b)
+		}
+	}
+	var url string
+	remoteName := false
+	cmd := strings.ToLower(strings.TrimSuffix(toks[0], ".exe"))
+	for i := 1; i < len(toks); i++ {
+		t := toks[i]
+		lt := strings.ToLower(t)
+		next := ""
+		if i+1 < len(toks) {
+			next = toks[i+1]
+		}
+		switch {
+		case lt == "-outfile" || lt == "-destination":
+			add(next)
+			i++
+		case strings.HasPrefix(lt, "-outfile:") || strings.HasPrefix(lt, "-outfile="):
+			add(t[len("-outfile")+1:])
+		case lt == "--output" || lt == "--output-document":
+			add(next)
+			i++
+		case strings.HasPrefix(t, "--output=") || strings.HasPrefix(t, "--output-document="):
+			add(t[strings.Index(t, "=")+1:])
+		case lt == "--remote-name" || lt == "--remote-name-all":
+			remoteName = true
+		case strings.HasPrefix(t, "--"):
+		case strings.HasPrefix(t, "-") && (cmd == "curl" || cmd == "wget") && len(t) > 1:
+			cluster := t[1:]
+			letters := "oO"
+			if cmd == "wget" {
+				letters = "O" // wget -o names the log file, not the output
+			}
+			if j := strings.IndexAny(cluster, letters); j >= 0 {
+				// The first o or O ends the cluster; what follows in the token, or the next token, is its value.
+				val := cluster[j+1:]
+				if cluster[j] == 'o' || cmd == "wget" {
+					if val == "" {
+						val = next
+						i++
+					}
+					add(val)
+				} else {
+					remoteName = true
+				}
+			}
+		case strings.Contains(t, "://") || (url == "" && cmd != "" && !strings.HasPrefix(t, "-") && i == len(toks)-1):
+			url = t
+		}
+	}
+	if len(out) == 0 && (remoteName || cmd == "wget") && url != "" {
+		add(url)
+	}
+	return out
+}
+
+func echoLike(w string) bool {
+	switch strings.ToLower(w) {
+	case "echo", "printf", "write-host", "write-output", "print", "log", "logger", "warn", "info":
+		return true
+	}
+	return false
+}
+
+// executesAny reports whether a statement installs or runs one of the downloaded file names: the
+// file is the command, or an argument of an installer, or the script argument of an interpreter.
+func executesAny(toks []string, pending map[string]bool) bool {
+	if len(toks) == 0 {
+		return false
+	}
+	cmd := strings.ToLower(toks[0])
+	if b := pathBase(toks[0]); b != "" && pending[b] && (strings.ContainsAny(toks[0], `/\`) || strings.HasPrefix(toks[0], "$")) {
+		return true
+	}
+	switch {
+	case installerCommands[cmd]:
+		for _, a := range toks[1:] {
+			if b := pathBase(a); b != "" && pending[b] {
+				return true
+			}
+		}
+	case interpreterCommands[cmd]:
+		for _, a := range toks[1:] {
+			if strings.HasPrefix(a, "-") {
+				continue
+			}
+			b := pathBase(a)
+			return b != "" && pending[b]
+		}
+	case anyArgExecCommands[cmd]:
+		for _, a := range toks[1:] {
+			a = strings.TrimPrefix(strings.TrimPrefix(a, "-FilePath"), "=")
+			if b := pathBase(a); b != "" && pending[b] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// textDownloadExecUnverified reports whether the (comment-stripped) text downloads a file to a path
+// and later installs or runs that path with no hash or signature check between the two. Statements
+// are read in order, split at &&, ||, ; and pipes; a line continuation joins two lines. A curl or wget
+// that is piped straight to a shell writes no file and belongs to CSKILL-091.
+func textDownloadExecUnverified(code []byte) bool {
+	text := continuationRe.ReplaceAllString(string(code), " ")
+	pending := map[string]bool{}
+	for _, stmt := range stmtSplitRe.Split(text, -1) {
+		if strings.TrimSpace(stmt) == "" {
+			continue
+		}
+		toks := commandTokens(stmt)
+		if len(toks) > 0 && echoLike(toks[0]) {
+			continue
+		}
+		if verifyRe.MatchString(stmt) {
+			clear(pending)
+			continue
+		}
+		if names := downloadTargets(stmt, toks); len(names) > 0 {
+			for _, n := range names {
+				pending[n] = true
+			}
+			continue
+		}
+		if len(pending) > 0 && executesAny(toks, pending) {
+			return true
+		}
+	}
+	return false
+}
+
+// bodyDownloadExecUnverified judges the shell code blocks of a SKILL.md body.
+func bodyDownloadExecUnverified(body string) bool {
+	return textDownloadExecUnverified(hashCommentRe.ReplaceAll(fencedShellText(body), nil))
 }
