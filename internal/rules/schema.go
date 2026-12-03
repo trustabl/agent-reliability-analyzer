@@ -79,6 +79,9 @@ type MatchExpr struct {
 	ToolSourceReachesSink *ToolSourceReachesSinkExpr `yaml:"tool_source_reaches_sink,omitempty"`
 	// ToolFlowReachesSink: a one-function flow with the batch 7 sources and sinks; see ToolFlowReachesSinkExpr.
 	ToolFlowReachesSink *ToolFlowReachesSinkExpr `yaml:"tool_flow_reaches_sink,omitempty"`
+	// ToolParamReachesReflectCall (schema 54): a parameter picks the attribute, method or module a call
+	// resolves; the reflect_call sink of the same taint pass.
+	ToolParamReachesReflectCall *bool `yaml:"tool_param_reaches_reflect_call,omitempty"`
 
 	// Tool-scope decorator predicates
 	ToolDecoratorKwargValue   *ToolDecoratorKwargValueExpr `yaml:"tool_decorator_kwarg_value,omitempty"`
@@ -151,6 +154,7 @@ type MatchExpr struct {
 	SkillBundledScriptPrintsSecret          *bool               `yaml:"skill_bundled_script_prints_secret,omitempty"`
 	SkillBundledFileIsOpaque                *bool               `yaml:"skill_bundled_file_is_opaque,omitempty"`
 	SkillUnpinnedInstall                    *bool               `yaml:"skill_unpinned_install,omitempty"`
+	SkillDownloadExecUnverified             *bool               `yaml:"skill_download_exec_unverified,omitempty"`
 	SkillDescriptionToolMismatch            *bool               `yaml:"skill_description_tool_mismatch,omitempty"`
 	SkillHasDescription                     *bool               `yaml:"skill_has_description,omitempty"`
 	SkillIsAgentSpecific                    *bool               `yaml:"skill_is_agent_specific,omitempty"`

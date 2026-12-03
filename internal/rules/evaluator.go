@@ -460,6 +460,9 @@ func (e MatchExpr) EvaluateSkill(s models.SkillDef, inv models.RepoInventory) bo
 	if e.SkillUnpinnedInstall != nil && PredSkillUnpinnedInstall(s) != *e.SkillUnpinnedInstall {
 		return false
 	}
+	if e.SkillDownloadExecUnverified != nil && PredSkillDownloadExecUnverified(s) != *e.SkillDownloadExecUnverified {
+		return false
+	}
 	if e.SkillBundledFileHasHardcodedSecret != nil && PredSkillBundledFileHasHardcodedSecret(s) != *e.SkillBundledFileHasHardcodedSecret {
 		return false
 	}
@@ -641,6 +644,9 @@ func (e MatchExpr) EvaluateTool(t models.ToolDef, pf analysis.ParsedFile) bool {
 	if e.ToolFlowReachesSink != nil && !PredToolFlowReachesSink(*e.ToolFlowReachesSink, t) {
 		return false
 	}
+	if e.ToolParamReachesReflectCall != nil && PredToolParamReachesReflectCall(t) != *e.ToolParamReachesReflectCall {
+		return false
+	}
 	if e.ToolDecoratorKwargValue != nil && !PredToolDecoratorKwargValue(*e.ToolDecoratorKwargValue, t) {
 		return false
 	}
@@ -676,8 +682,9 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"call_uses_unnormalized_path_param": true,
 		"tool_decorator_kwarg_value":        true, "tool_decorator_kwarg_present": true,
 		"tool_claim_use": true, "tool_description_has_hidden_text": true,
-		"tool_source_reaches_sink": true,
-		"tool_flow_reaches_sink":   true,
+		"tool_source_reaches_sink":        true,
+		"tool_flow_reaches_sink":          true,
+		"tool_param_reaches_reflect_call": true,
 	},
 	models.ScopeAgent: {
 		"agent_class": true, "agent_kwarg_present": true, "agent_kwarg_missing": true,
@@ -724,6 +731,7 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"skill_bundled_script_prints_secret":            true,
 		"skill_bundled_file_is_opaque":                  true,
 		"skill_unpinned_install":                        true,
+		"skill_download_exec_unverified":                true,
 		"skill_description_tool_mismatch":               true,
 		"skill_has_description":                         true,
 		"skill_is_agent_specific":                       true,
@@ -847,6 +855,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.CallUsesUnnormalizedPathParam != nil, "call_uses_unnormalized_path_param")
 	add(e.ToolSourceReachesSink != nil, "tool_source_reaches_sink")
 	add(e.ToolFlowReachesSink != nil, "tool_flow_reaches_sink")
+	add(e.ToolParamReachesReflectCall != nil, "tool_param_reaches_reflect_call")
 	add(e.ToolDecoratorKwargValue != nil, "tool_decorator_kwarg_value")
 	add(len(e.ToolDecoratorKwargPresent) > 0, "tool_decorator_kwarg_present")
 	add(len(e.ToolClaimUse) > 0, "tool_claim_use")
@@ -896,6 +905,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.SkillBundledScriptPrintsSecret != nil, "skill_bundled_script_prints_secret")
 	add(e.SkillBundledFileIsOpaque != nil, "skill_bundled_file_is_opaque")
 	add(e.SkillUnpinnedInstall != nil, "skill_unpinned_install")
+	add(e.SkillDownloadExecUnverified != nil, "skill_download_exec_unverified")
 	add(e.SkillDescriptionToolMismatch != nil, "skill_description_tool_mismatch")
 	add(e.SkillHasDescription != nil, "skill_has_description")
 	add(e.SkillIsAgentSpecific != nil, "skill_is_agent_specific")

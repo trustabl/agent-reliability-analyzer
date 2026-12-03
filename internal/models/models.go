@@ -277,6 +277,9 @@ const (
 	SinkLogPrint     = "log_print"
 	SinkMemoryWrite  = "memory_write"
 	SinkClaudeResume = "claude_resume"
+	// SinkReflectCall (batch 9) is a call whose target a parameter selects: getattr(obj, param)(...),
+	// operator.methodcaller(param)(obj), globals()[param](...), or import_module(param).
+	SinkReflectCall = "reflect_call"
 )
 
 // TaintFlow is one flow from a tool parameter to a sink call inside the tool's

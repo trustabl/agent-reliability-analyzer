@@ -160,6 +160,38 @@ func (e MatchExpr) flowTaintExprs() []ToolFlowReachesSinkExpr {
 	return out
 }
 
+// reflectFlows returns the tool's reflect_call flows: a parameter picks the attribute, method or module
+// that a call resolves.
+func reflectFlows(t models.ToolDef) []models.TaintFlow {
+	return ToolSourceReachesSinkExpr{Sources: taintSources, Sinks: []string{models.SinkReflectCall}}.MatchingFlows(t)
+}
+
+// PredToolParamReachesReflectCall reports whether the one-function taint pass found a parameter that
+// selects the callable of a call (getattr(obj, param)(...), methodcaller, globals()[param](...)) or
+// the module import_module loads. It is separate from tool_source_reaches_sink so that a build below
+// schema 54 skips the rule with META-005 instead of failing to load a sink value it does not know.
+func PredToolParamReachesReflectCall(t models.ToolDef) bool {
+	return len(reflectFlows(t)) > 0
+}
+
+// reflectAsked reports whether tool_param_reaches_reflect_call: true appears in the match tree.
+func (e MatchExpr) reflectAsked() bool {
+	if e.ToolParamReachesReflectCall != nil && *e.ToolParamReachesReflectCall {
+		return true
+	}
+	for _, sub := range e.All {
+		if sub.reflectAsked() {
+			return true
+		}
+	}
+	for _, sub := range e.Any {
+		if sub.reflectAsked() {
+			return true
+		}
+	}
+	return false
+}
+
 // taintEvidence returns the first matching flow of a rule's top-level (or
 // all/any-nested) tool_source_reaches_sink, used to place the finding on the sink line.
 func taintEvidence(m MatchExpr, t models.ToolDef) *models.TaintFlow {
@@ -169,6 +201,12 @@ func taintEvidence(m MatchExpr, t models.ToolDef) *models.TaintFlow {
 	}
 	for _, x := range exprs {
 		if fl := x.MatchingFlows(t); len(fl) > 0 {
+			f := fl[0]
+			return &f
+		}
+	}
+	if m.reflectAsked() {
+		if fl := reflectFlows(t); len(fl) > 0 {
 			f := fl[0]
 			return &f
 		}

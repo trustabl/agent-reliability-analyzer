@@ -39,6 +39,9 @@ type taintOrigin struct {
 	via       []int
 	elem      bool // the value is a literal container holding the parameter
 	composite bool // the value was built by joining the parameter with other text
+	// sel marks a callable chosen by the parameter (getattr(obj, param), methodcaller(param),
+	// globals()[param]). It reaches the reflect_call sink only and is ignored by every other sink.
+	sel bool
 }
 
 type taintState map[string][]taintOrigin
@@ -61,6 +64,9 @@ func originKey(o taintOrigin) string {
 	}
 	if o.composite {
 		k += "|c"
+	}
+	if o.sel {
+		k += "|s"
 	}
 	return k
 }
@@ -126,6 +132,16 @@ func asElem(os []taintOrigin) []taintOrigin {
 	out := make([]taintOrigin, 0, len(os))
 	for _, o := range os {
 		o.elem = true
+		out = append(out, o)
+	}
+	return out
+}
+
+// asSel marks origins as a callable the parameter selects; container-held origins are dropped.
+func asSel(os []taintOrigin) []taintOrigin {
+	var out []taintOrigin
+	for _, o := range dropElem(os) {
+		o.sel = true
 		out = append(out, o)
 	}
 	return out
@@ -229,6 +245,9 @@ func (e *taintEngine) record(o taintOrigin, class, callee string, line int) {
 	kind := o.kind
 	if kind == "" {
 		kind = models.SourceParam
+	}
+	if o.sel && class != models.SinkReflectCall {
+		return
 	}
 	if !e.mode.allowed(kind, class) {
 		return

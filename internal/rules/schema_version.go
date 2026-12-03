@@ -122,4 +122,10 @@ package rules
 // llm_output and handler_param sources the taint pass gained in static batch 7, and tool_flow_reaches_sink
 // also reads the memory_write sink. tool_source_reaches_sink is unchanged. A binary below 53 skips
 // the rules that use them with META-005.
-const SupportedSchemaVersion = 53
+//
+// Schema 54 adds two predicates: skill_download_exec_unverified (skill scope) and
+// tool_param_reaches_reflect_call (tool scope). The last reads the reflect_call sink the taint pass
+// gained in static batch 9. tool_source_reaches_sink keeps its closed sink set: a build below 54
+// rejects a sink value it does not know, so the new sink has its own predicate and a binary below 54
+// skips the rules that use it with META-005.
+const SupportedSchemaVersion = 54

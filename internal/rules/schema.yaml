@@ -330,6 +330,20 @@ rules:
 #       memory_scope_key matches only a scope value built by joining the
 #       parameter with other text (f-string, +, format, join), not a bare pass-through.
 #
+#   tool_param_reaches_reflect_call: true | false
+#       Schema 54. Fires when the one-function taint pass (internal/analysis/taint*.go) found that a
+#       tool parameter picks the callable of a call or the module an import loads, in the tool's own
+#       Python handler: getattr(obj, param)(...) or a name bound to getattr(obj, param) that is then
+#       called, operator.methodcaller(param)(obj), globals()[param](...), locals()[param](...),
+#       vars(obj)[param](...), sys.modules[param](...), and importlib.import_module(param),
+#       __import__(param). A name built by joining the parameter with other text
+#       (getattr(self, "do_" + name)), a getattr whose result is only read, a dict literal or
+#       module-level table indexed by the parameter, a Literal or Enum annotation, a cast and a guard
+#       that raises or returns end or avoid the flow. The finding is placed on the call line. The
+#       reflect_call sink is not available to tool_source_reaches_sink (a binary below 54 would reject
+#       the rule file), and a selected callable is not tainted for any other sink
+#       (ToolDef.TaintFlows, SinkClass reflect_call). MCP-224.
+#
 #   tool_flow_reaches_sink:
 #       Fires when the one-function taint pass (internal/analysis/taint*.go) found a
 #       flow from a listed source to a listed sink inside the tool's own handler
@@ -725,6 +739,21 @@ rules:
 #       a message, log line, assertion or list item that names an install is not judged. Prose
 #       outside a code block is not read (SkillDef.BodyUnpinnedInstall, BundledFile.UnpinnedInstall). Shares
 #       npmSpecPinned and pySpecPinned with MCPCFG-003. CSKILL-091.
+#
+#   skill_download_exec_unverified: true | false
+#       Schema 54. A shell code block of the SKILL.md body, or a bundled script (outside test paths,
+#       comments removed), downloads a file to a path and later installs or runs that path with no
+#       hash or signature command between the two. Downloads are curl or wget with -o, -O or
+#       --output (wget without -O saves the URL's name), Invoke-WebRequest, Invoke-RestMethod,
+#       iwr, irm with -OutFile, Start-BitsTransfer with -Destination, and WebClient.DownloadFile.
+#       Install or run is installer, dpkg, rpm, msiexec, apt, apt-get, dnf, yum, zypper, pip, snap on
+#       the path, the path as the command, the script argument of sh, bash, zsh, python, node,
+#       perl, ruby, php, pwsh, powershell or source, and Start-Process or & on it. Any sha*sum,
+#       shasum, md5sum, Get-FileHash, openssl dgst, gpg, cosign verify, minisign, codesign, spctl,
+#       pkgutil --check-signature, signtool verify or checksum word in a statement after the
+#       download and before the run clears it; the value compared is not judged. A curl or wget
+#       piped to a shell writes no file and is CSKILL-091's (SkillDef.BodyDownloadExecUnverified,
+#       BundledFile.DownloadExecUnverified). CSKILL-095.
 #
 #   skill_bundled_file_has_hardcoded_secret: true
 #       Fires when any non-binary bundled file contains a hardcoded secret

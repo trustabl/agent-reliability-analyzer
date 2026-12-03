@@ -183,6 +183,7 @@ func (e *taintEngine) pySinks(call *sitter.Node, st taintState) {
 		}
 		return nil
 	}
+	e.reflectSinks(fn, c, raw, first(), st, line)
 
 	switch {
 	case IsPyShellCallee(c) || pyShellExtra[c]:
@@ -283,4 +284,34 @@ func nonSQLReceiver(recv string) bool {
 		}
 	}
 	return false
+}
+
+// reflectSinks records the reflect_call sink: a call whose callee value was chosen by a parameter
+// (the callee is a name or a call, not an attribute of one), and import_module, __import__ of a
+// parameter. A selection built by joining the parameter with other text, such as
+// getattr(self, "do_" + name), is not recorded: the prefix narrows the choice and the pass does not
+// judge how far.
+func (e *taintEngine) reflectSinks(fn *sitter.Node, c, raw string, firstArg []*sitter.Node, st taintState, line int) {
+	switch c {
+	case "importlib.import_module", "import_module", "__import__", "builtins.__import__":
+		for _, n := range firstArg {
+			for _, o := range e.expr(n, st) {
+				if !o.sel && !o.composite && !o.elem {
+					e.record(o, models.SinkReflectCall, raw, line)
+				}
+			}
+		}
+	}
+	switch fn.Type() {
+	case "identifier", "call", "subscript", "parenthesized_expression":
+		for _, o := range e.expr(fn, st) {
+			if o.sel && !o.composite {
+				callee := raw
+				if len(callee) > 40 {
+					callee = callee[:40]
+				}
+				e.record(o, models.SinkReflectCall, callee, line)
+			}
+		}
+	}
 }
