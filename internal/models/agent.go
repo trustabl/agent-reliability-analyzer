@@ -504,6 +504,10 @@ type ProjectConfigFacts struct {
 	// DeprecatedMCPLaunch is a server started by a package runner on a package
 	// that the modelcontextprotocol/servers README lists as archived. MCPCFG-006.
 	DeprecatedMCPLaunch []ConfigHit `json:"deprecated_mcp_launch,omitempty"`
+	// CodeLoadingMCPEnv is a server entry in a JSON MCP client config whose env map sets a variable
+	// that loads code (NODE_OPTIONS with a loader option, LD_PRELOAD, PYTHONPATH and similar). The
+	// Reason names the variable only, never its value. MCPCFG-007.
+	CodeLoadingMCPEnv []ConfigHit `json:"code_loading_mcp_env,omitempty"`
 	// AgentPRSelfApproval is a command line in agent-invocable code that runs gh pr review
 	// with --approve (or -a), or gh pr merge with --admin: a skill's SKILL.md code block or
 	// bundled script, a slash command's code block, a Claude Code hook command, or a shell

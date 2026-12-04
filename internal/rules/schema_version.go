@@ -128,4 +128,8 @@ package rules
 // gained in static batch 9. tool_source_reaches_sink keeps its closed sink set: a build below 54
 // rejects a sink value it does not know, so the new sink has its own predicate and a binary below 54
 // skips the rules that use it with META-005.
-const SupportedSchemaVersion = 54
+//
+// Schema 55 adds two predicates: repo_mcp_config_env_loads_code (repo scope, reads
+// ProjectConfigFacts.CodeLoadingMCPEnv) and tool_credential_header_follows_redirects (tool
+// scope). A binary below 55 skips the rules that use them with META-005.
+const SupportedSchemaVersion = 55

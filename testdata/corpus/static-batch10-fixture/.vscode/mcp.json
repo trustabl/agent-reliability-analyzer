@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "notes": {
+      "command": "uvx",
+      "args": ["notes-mcp==0.4.1"],
+      "env": { "PYTHONPATH": "./vendor" }
+    }
+  }
+}
