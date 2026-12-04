@@ -6,14 +6,25 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 54 (`rules.SupportedSchemaVersion`; 42 to 53 are merged from main, 54 is static batch 9). The rules fixture
-goes from 389 to 460 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules and the two static batch 9 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 54
+Rule schema 41 → 55 (`rules.SupportedSchemaVersion`; 42 to 54 are merged from main, 55 is static batch 10). The rules fixture
+goes from 389 to 463 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules below). `ScanID` changes, as with every
+schema bump, because it folds the engine's supported schema version. Engines without schema 55
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 
 ### Added
 
+- **Static batch 10: code-loading env in MCP configs, credential headers on redirects (rule schema 54 → 55; +3 rules, two predicates).**
+  Repo scope: **MCPCFG-007** (high, 0.7, `agent_config/mcp_client_config.yaml`, `repo_mcp_config_env_loads_code`,
+  `ProjectConfigFacts.CodeLoadingMCPEnv`, `analysis/mcp_env_code.go`) flags a server entry in a JSON MCP client config whose env sets
+  LD_PRELOAD, DYLD_INSERT_LIBRARIES, PYTHONSTARTUP, BASH_ENV or PYTHONPATH to a value, NODE_OPTIONS with a loader option, or
+  JAVA_TOOL_OPTIONS with a Java agent option (AWS Security Bulletin 2026-206-AWS, CVE-2026-137931); it differs from AGCFG-004/006 (auto-enable
+  setting; workspace env files by key name) and from MCPCFG-002/003/004 (command, pin, credential scope). Values are read in memory and a hit names the
+  variable only. The directory walk now descends into `.amazonq/`, so `.amazonq/mcp.json` is read by the MCPCFG rules.
+  Tool scope: **MCP-226** (Python) and **MCP-227** (TypeScript) (high, 0.5, `mcp/credential_header_redirect.yaml`,
+  `tool_credential_header_follows_redirects`, `analysis/cred_header_redirect.go`, TypeScript fact `cred_header_redirect`) flag a requests, httpx, aiohttp or
+  fetch call that sends a credential in X-API-Key and similar headers to a host the code does not fix, with redirects on (AWS Security Bulletin 2026-204-AWS, CVE-2026-137930). Not built:
+  the docker/mcp-gateway rule (the current source defaults --verify-signatures to true and no advisory names --enable-all-servers, so a rule that reads config alone has no support), per-pack copies of MCP-226/227 for other SDKs, and the approval-by-tool-name rule (MCP-225: the advisory's own code classifies by name tokens with data tables, which no generic shape separates from the fixed version; closed in `~/trustabl-reports/static-closed-rows.md`). Engines without schema 55 skip these rules with META-005.
 - **Static batch 9: unverified download-and-run in a skill and a parameter that selects the callable (rule schema 53 → 54; +2 rules, two predicates).**
   Skill scope: **CSKILL-095** (medium, 0.5, `claude_skill/skill_bundled_content.yaml`, `skill_download_exec_unverified`,
   `SkillDef.BodyDownloadExecUnverified` and `BundledFile.DownloadExecUnverified`, facts in `analysis/skills_content.go`) flags a shell
