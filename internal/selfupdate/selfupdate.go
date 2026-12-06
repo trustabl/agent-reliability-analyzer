@@ -86,7 +86,7 @@ func Disabled() bool {
 // DetectMethod classifies an executable path. inContainer is passed in so the
 // classification stays a pure function (tests, and /.dockerenv lookups).
 func DetectMethod(exe string, inContainer bool) Method {
-	p := strings.ToLower(filepath.ToSlash(exe))
+	p := strings.ToLower(strings.ReplaceAll(exe, `\`, "/")) // OS-independent, so tests match on any runner
 	switch {
 	case inContainer:
 		return Docker
