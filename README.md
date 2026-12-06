@@ -731,6 +731,17 @@ gh attestation verify <archive> --repo trustabl/agent-reliability-analyzer
 > repository path as it was at signing time, so the recorded identity cannot
 > follow a rename.
 
+### Updating
+
+`trustabl update` installs the latest release over a binary you downloaded
+directly, after checking it against the release's `checksums.txt`
+(`trustabl update --check` only reports). Interactive scans run the same check
+automatically, at most once a day, and print one line when they update.
+Homebrew, Scoop, npm, Docker and plugin installs are never replaced: the line
+says how to upgrade them instead. CI runs and integrations never update on
+their own, so a pinned version stays pinned. Set `TRUSTABL_NO_UPDATE=1` to turn
+the automatic check off.
+
 ### Claude Code plugin
 
 The plugin installs two skills (`trustabl-scan` and `trustabl-enrich`), a
@@ -1472,7 +1483,7 @@ rule your build does understand (a missing field, a bad value) is **not**
 forward-skipped — it still hard-fails the load, so real authoring errors are
 never silently dropped.
 
-To evaluate the skipped rules, **upgrade Trustabl** to a build whose
+To evaluate the skipped rules, **upgrade Trustabl** (`trustabl update`) to a build whose
 `SupportedSchemaVersion` (see `internal/rules/schema_version.go`) covers the
 pack. No action is needed if you're comfortable running the subset.
 

@@ -14,6 +14,13 @@ upgraded.
 
 ### Added
 
+- **`trustabl update` and a once-a-day automatic update check.** `trustabl update` replaces a directly downloaded
+  binary with the latest release after verifying it against `checksums.txt` (`--check` only reports). Interactive scans
+  (both stdout and stderr a terminal, no CI detected) run the check at most once a day (`~/.config/trustabl/update-check.json`)
+  and print one line on stderr. Homebrew, Scoop, npm, Docker and plugin-pinned binaries are never replaced; the line gives
+  the upgrade command instead. CI and integrations never update automatically. `TRUSTABL_NO_UPDATE=1` turns the check off.
+  The "rules skipped" warning now points at `trustabl update`.
+
 - **Static batch 9: unverified download-and-run in a skill and a parameter that selects the callable (rule schema 53 → 54; +2 rules, two predicates).**
   Skill scope: **CSKILL-095** (medium, 0.5, `claude_skill/skill_bundled_content.yaml`, `skill_download_exec_unverified`,
   `SkillDef.BodyDownloadExecUnverified` and `BundledFile.DownloadExecUnverified`, facts in `analysis/skills_content.go`) flags a shell

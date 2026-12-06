@@ -114,6 +114,7 @@ with --strict), 2 = scanner error or no usable rules.`,
 	rootCmd.AddCommand(newAttestCommand(tel))
 	rootCmd.AddCommand(newVerifyCommand(tel))
 	rootCmd.AddCommand(newVersionCommand(tel))
+	rootCmd.AddCommand(newUpdateCommand(tel))
 	rootCmd.AddCommand(newRulesCommand(tel))
 	rootCmd.AddCommand(newVulnDBCommand(tel))
 	rootCmd.AddCommand(newMCPCommand(tel))
