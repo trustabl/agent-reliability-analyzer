@@ -246,6 +246,11 @@ type MatchExpr struct {
 	RepoMCPServerDNSRebindingDisabled     *bool `yaml:"repo_mcp_server_dns_rebinding_disabled,omitempty"`
 	RepoMCPServerInstallsPackageFromInput *bool `yaml:"repo_mcp_server_installs_package_from_input,omitempty"`
 
+	// Static batch 11 (schema 57). Each reads the MCPCodeFact kind of the same meaning.
+	RepoHTTPHostOnlyLocalGate         *bool `yaml:"repo_http_host_only_local_gate,omitempty"`
+	RepoAllowlistHelperSkipsMissingID *bool `yaml:"repo_allowlist_helper_skips_missing_id,omitempty"`
+	RepoOpenlitGuardFailsOpen         *bool `yaml:"repo_openlit_guard_fails_open,omitempty"`
+
 	// Observability predicates. repo_has_observability is ALSO valid at agent
 	// scope (the first dual-scope predicate in the catalog) — see EvaluateAgent.
 	RepoHasObservability             *bool    `yaml:"repo_has_observability,omitempty"`

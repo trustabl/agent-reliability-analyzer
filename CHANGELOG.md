@@ -6,9 +6,9 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 54 (`rules.SupportedSchemaVersion`; 42 to 53 are merged from main, 54 is static batch 9). The rules fixture
-goes from 389 to 460 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules and the two static batch 9 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 54
+Rule schema 41 → 57 (`rules.SupportedSchemaVersion`; 42 to 54 are merged from main, 55 is static batch 10 and 56 the Okta branch, both still open, 57 is static batch 11). The rules fixture
+goes from 389 to 460 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 11 rules below). `ScanID` changes, as with every
+schema bump, because it folds the engine's supported schema version. Engines without schema 57
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 
@@ -21,6 +21,17 @@ upgraded.
   the upgrade command instead. CI and integrations never update automatically. `TRUSTABL_NO_UPDATE=1` turns the check off.
   The "rules skipped" warning now points at `trustabl update`.
 
+- **Static batch 11: Host-header local gate, allowlist helper that skips a missing ID, OpenLIT guard that fails open (rule schema 54 → 57; +3 rules, three predicates).**
+  Repo scope, all read from `MCPCodeFact` kinds built in `analysis/static_batch11.go` (not gated on an MCP import; comments are syntax nodes; test paths are skipped).
+  **MCP-228** (high, 0.5, `mcp/host_header_gate.yaml`, `repo_http_host_only_local_gate`) flags a Starlette, FastAPI or Express function that reads the request Host and
+  tests it against the loopback names on an admin-like route, in a file that reads no peer address (GHSA-f8rf-rcrx-h6r9, CVE-2026-137189, Jupyter MCP Server: fires on 2.1.2, silent on 2.1.3 and
+  later). The peer test is made on the file because the fix moved the read into a helper the same function calls. **AGSRV-003** (medium, 0.5, `agent_server/allowlist_helper.yaml`,
+  `repo_allowlist_helper_skips_missing_id`) flags a function named like assert*Allow*, check*Allow* or is*Allowed* that returns without denying when an identifier is None, undefined or null before
+  a membership test on it (GHSA-5xhm-p3jx-2fmc, CVE-2026-137187, @zereight/mcp-gitlab: fires on 2.3.6, silent on 2.3.7). It sits in the `agent_server` pack, which loads on each scan, because the
+  affected repo registers no tool the engine discovers and the `mcp` pack would not load. **OBS-017** (medium, 0.4, `observability/guard_failure_mode.yaml`, `repo_openlit_guard_fails_open`)
+  flags an `openlit.init` call with a redact or warn guard and `guard_fail_open` (`guardFailOpen`) unset or True (OpenLIT docs PR #2084, commit 340f2391).
+  Not built: the process-argument credential rule (GHSA-mf4q-589h-8gwx: the affected code builds the script in one file and spawns in another, so a one-function check fires on neither version) and the two
+  version-check rows (AG2 SandboxShellTool, OpenLIT content leak); all three are recorded in `~/trustabl-reports/static-closed-rows.md`. Engines without schema 57 skip these rules with META-005.
 - **Static batch 9: unverified download-and-run in a skill and a parameter that selects the callable (rule schema 53 → 54; +2 rules, two predicates).**
   Skill scope: **CSKILL-095** (medium, 0.5, `claude_skill/skill_bundled_content.yaml`, `skill_download_exec_unverified`,
   `SkillDef.BodyDownloadExecUnverified` and `BundledFile.DownloadExecUnverified`, facts in `analysis/skills_content.go`) flags a shell

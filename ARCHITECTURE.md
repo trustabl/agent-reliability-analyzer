@@ -724,6 +724,11 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `handler_param` to the `resume` keyword of `ClaudeAgentOptions`. `SkillScriptPrintsSecret` runs the pass over a Python
   skill script (module-level assignments visible inside functions) and stamps `BundledFile.PrintsSecret`. Predicates:
   `tool_flow_reaches_sink`, `repo_source_reaches_sink`, `skill_bundled_script_prints_secret`.
+- **Static batch 11 facts (schema 57).** `analysis/static_batch11.go` adds three `MCPCodeFact` kinds, run from `DiscoverMCPCode` on each Python and TypeScript file with no MCP import gate.
+  `host_only_local_gate` (`repo_http_host_only_local_gate`): a function that reads the request Host and tests it against the loopback names, in a Starlette, FastAPI or Express file with no
+  peer-address read anywhere in it. `allowlist_skips_missing_id` (`repo_allowlist_helper_skips_missing_id`): an assert, check or is-allowed helper that returns on a missing identifier and later
+  tests it for membership. `openlit_guard_fails_open` (`repo_openlit_guard_fails_open`): an `openlit.init` call with a redact or warn guard and the fail-open flag unset or True. The kind list keeps its
+  MCP name; the third kind is not MCP-specific.
 - **Static batch 9 facts (schema 54).** `skill_download_exec_unverified` reads `SkillDef.BodyDownloadExecUnverified` and
   `BundledFile.DownloadExecUnverified` (`analysis/skills_content.go`): statements are split at `&&`, `||`, `;` and pipes, a download
   statement records the file name it writes, a later statement that installs or runs that name sets the fact, and a hash or signature

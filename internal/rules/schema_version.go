@@ -128,4 +128,9 @@ package rules
 // gained in static batch 9. tool_source_reaches_sink keeps its closed sink set: a build below 54
 // rejects a sink value it does not know, so the new sink has its own predicate and a binary below 54
 // skips the rules that use it with META-005.
-const SupportedSchemaVersion = 54
+//
+// Schema 57 adds three predicates read from MCPCodeFact kinds: repo_http_host_only_local_gate,
+// repo_allowlist_helper_skips_missing_id and repo_openlit_guard_fails_open. Schema 55 (static batch
+// 10) and 56 (the Okta branch) are held on their own branches. A binary below 57 skips the rules
+// that use them with META-005.
+const SupportedSchemaVersion = 57

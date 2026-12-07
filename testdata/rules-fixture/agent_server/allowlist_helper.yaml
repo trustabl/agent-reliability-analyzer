@@ -1,0 +1,46 @@
+policy:
+  id: agent_server_allowlist_helper
+  name: Allowlist helper that returns when the identifier is missing
+  category: agent_server
+  description: >
+    Repo-scoped rule for an allowlist helper in a server the repo runs for an agent (an MCP server
+    or gateway, for example) that returns without denying when the identifier it extracted is None,
+    undefined or null, before the membership test. The pack loads for each scan, because the helper
+    sits in code that need not register a tool the engine can discover; the rule's own predicate does
+    the gating.
+
+rules:
+  - id: AGSRV-003
+    title: Allowlist helper returns without denying when the identifier is missing
+    severity: medium
+    confidence: 0.5
+    applies_to:
+      - agent_server
+    scope: repo
+    match:
+      repo_allowlist_helper_skips_missing_id: true
+    explanation: >
+      A function named like assert*Allow*, check*Allow* or is*Allowed* has an early return when an
+      identifier is None, undefined or null, and later tests that identifier for membership in an
+      allowlist. GitHub advisory GHSA-5xhm-p3jx-2fmc (CVE-2026-137187, published 2026-12-01,
+      @zereight/mcp-gitlab, affected 2.2.5 through 2.3.6, fixed in 2.3.7) describes
+      assertProjectAllowlist, which extracts a project ID from the request path and, when the
+      extraction returns undefined, "returns immediately with no check performed at all", so that
+      "any /api/v4 path this helper does not recognize as project-scoped" skips the allowlist. Its
+      suggested fix is to "fail closed (deny) when a project ID cannot be extracted from a path". The
+      fixed release throws at that point. An operator who sets an allowlist expects it to confine the
+      caller, and a path the parser does not recognize is then outside the confinement.
+      Limits of this check: it reads Python and TypeScript or JavaScript, one function at a time. The
+      name must match the three shapes above. The missing-value test is an explicit comparison with
+      None, undefined or null (alone or as one operand of an or); a falsy test such as `not x` is not
+      read. A return counts when it is bare, None or undefined in an assert or check helper, or True in
+      any helper; a return of False, a raise and a throw are silent. The membership test is an in
+      comparison, a call to includes, has, indexOf, some, find, contains, startsWith or endsWith, or a
+      call to a function whose name contains allow or permit, with the identifier among the
+      arguments; a test made by a callee that receives a value derived from the identifier is not
+      followed. A skip that is intended, such as a public route listed before the helper runs, is not
+      distinguished from a bypass. Files under test paths are not judged.
+    fix: >
+      Deny when the identifier cannot be extracted: raise or throw in an assert or check helper and
+      return False in a predicate. If some routes are meant to be public, list them by name before
+      the helper runs and refuse any route that is not on that list.

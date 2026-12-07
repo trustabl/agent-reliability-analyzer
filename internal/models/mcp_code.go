@@ -23,6 +23,17 @@ const (
 	// MCPCodePkgInstallSpec is an npm or pnpm install whose specifier is built from a value, with
 	// no validation in the file (MCP-210).
 	MCPCodePkgInstallSpec MCPCodeKind = "pkg_install_spec"
+	// MCPCodeHostOnlyLocalGate is a function that limits management routes to local callers by
+	// testing the request Host against the loopback names, in a file that reads no peer address
+	// (MCP-228).
+	MCPCodeHostOnlyLocalGate MCPCodeKind = "host_only_local_gate"
+	// MCPCodeAllowlistSkipsMissingID is an allowlist helper that returns without denying when its
+	// extracted ID is None, undefined or null, before the membership test (AGSRV-003).
+	MCPCodeAllowlistSkipsMissingID MCPCodeKind = "allowlist_skips_missing_id"
+	// MCPCodeOpenlitGuardFailsOpen is an openlit.init call with a redact or warn guard and
+	// guard_fail_open absent or True (OBS-017). The list is the repo code-fact list; the name is
+	// historical and the kind is not MCP-specific.
+	MCPCodeOpenlitGuardFailsOpen MCPCodeKind = "openlit_guard_fails_open"
 )
 
 // MCPCodeFact is one site in MCP server or client source code that matches an MCPCodeKind. Only

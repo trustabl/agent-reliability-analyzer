@@ -1172,6 +1172,31 @@ rules:
 #       or pnpm and whose argument array holds add, install or i followed by an identifier,
 #       template, concatenation or member expression, in a file with no .test(, semver,
 #       .valid( or .satisfies( outside comments (MCPCodeFact kind pkg_install_spec). MCP-210.
+#   repo_http_host_only_local_gate: true | false
+#       Schema 57. In a Python file that imports starlette or fastapi, or a TypeScript or JavaScript
+#       file that imports express, a function reads the request Host (request.url.hostname,
+#       request.headers["host"], request.headers.get("host"); req.hostname, req.headers.host,
+#       req.headers["host"], req.get("host")) and tests it against the loopback names localhost,
+#       127.0.0.1 and ::1, directly, through a name bound to a set of those names and nothing else, or through a same-file
+#       helper that does. The function must read the request path, or the file must register a route
+#       whose path names admin, management, internal, debug or shutdown, and the file must name one of
+#       those words. A file that reads a peer address (request.client, scope["client"],
+#       remoteAddress, req.ip) is not judged: the fix moved the read into a helper (MCPCodeFact kind
+#       host_only_local_gate). MCP-228.
+#   repo_allowlist_helper_skips_missing_id: true | false
+#       Schema 57. A function named like assert*Allow*, check*Allow* or is*Allowed* (Python or
+#       TypeScript) has an if whose condition, or one of its or-operands, tests an identifier against
+#       None, undefined or null, whose branch is one return that lets the call pass (a bare return,
+#       None or undefined in an assert or check helper; True or true in any helper), and the function
+#       later uses that identifier in a membership test (in, includes, has, indexOf, some, find, a
+#       callee named like allow or permit) (MCPCodeFact kind allowlist_skips_missing_id). AGSRV-003.
+#   repo_openlit_guard_fails_open: true | false
+#       Schema 57. A call to openlit.init (or init imported from openlit) whose guards list holds a
+#       PII, PromptInjection, SensitiveTopic, TopicRestriction, Moderation, Schema or Custom guard
+#       with action "redact" or "warn" as a string literal, and guard_fail_open (guardFailOpen in
+#       TypeScript) absent or the literal True (true). A value held in a variable, a splat or spread
+#       and a guard with no action argument are not judged (MCPCodeFact kind
+#       openlit_guard_fails_open). OBS-017.
 #   repo_script_runs_agent_cli_with_bypass_flag: true | false
 #       A package.json lifecycle script (preinstall, install, postinstall, prepare), a
 #       .husky hook file line, or a JS/TS process-spawn call (spawn, spawnSync, exec,
