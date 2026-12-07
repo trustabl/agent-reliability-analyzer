@@ -894,21 +894,21 @@
    "product": "agent-network-access-probe",
    "channel": "github",
    "total": 670,
-   "change": 165
+   "change": 166
   },
   {
    "week": "2026-12-07",
    "product": "agent-network-access-probe",
    "channel": "npm",
    "total": 967,
-   "change": 304
+   "change": 321
   },
   {
    "week": "2026-12-07",
    "product": "agent-network-access-probe",
    "channel": "pypi",
    "total": 730,
-   "change": 58
+   "change": 78
   },
   {
    "week": "2026-12-07",
@@ -957,21 +957,21 @@
    "product": "agent-reliability-analyzer",
    "channel": "github",
    "total": 114783,
-   "change": 18189
+   "change": 18902
   },
   {
    "week": "2026-12-07",
    "product": "agent-reliability-analyzer",
    "channel": "npm",
    "total": 944,
-   "change": 243
+   "change": 252
   },
   {
    "week": "2026-12-07",
    "product": "agent-reliability-analyzer",
    "channel": "pypi",
    "total": 1642,
-   "change": 510
+   "change": 520
   },
   {
    "week": "2026-12-07",
@@ -999,7 +999,7 @@
    "product": "agent-reliability-rules",
    "channel": "github",
    "total": 10750,
-   "change": 1650
+   "change": 1686
   },
   {
    "week": "2026-12-07",
@@ -1013,21 +1013,21 @@
    "product": "agent-reliability-skills",
    "channel": "github",
    "total": 226,
-   "change": 65
+   "change": 68
   },
   {
    "week": "2026-12-07",
    "product": "agent-reliability-skills",
    "channel": "npm",
    "total": 1069,
-   "change": 290
+   "change": 307
   },
   {
    "week": "2026-12-07",
    "product": "agent-reliability-skills",
    "channel": "pypi",
    "total": 1672,
-   "change": 533
+   "change": 555
   },
   {
    "week": "2026-12-07",
@@ -1041,7 +1041,7 @@
    "product": "code-execution-agent-network-access-probe",
    "channel": "npm",
    "total": 410,
-   "change": 21
+   "change": 38
   },
   {
    "week": "2026-12-07",
@@ -1055,7 +1055,7 @@
    "product": "code-execution-agent-reliability-analyzer",
    "channel": "npm",
    "total": 399,
-   "change": 21
+   "change": 36
   },
   {
    "week": "2026-12-07",
@@ -1069,7 +1069,7 @@
    "product": "code-execution-agent-reliability-skills",
    "channel": "npm",
    "total": 273,
-   "change": 19
+   "change": 32
   }
  ]
 }
