@@ -222,6 +222,7 @@ type MatchExpr struct {
 	RepoSettingsAllowUnscopedGrant         *bool `yaml:"repo_settings_allow_unscoped_grant,omitempty"`
 	RepoClaudeSettingsLocalCommitted       *bool `yaml:"repo_claude_settings_local_committed,omitempty"`
 	RepoMCPConfigLaunchesDeprecatedPackage *bool `yaml:"repo_mcp_config_launches_deprecated_package,omitempty"`
+	RepoMCPHardcodedCredential             *bool `yaml:"repo_mcp_hardcoded_credential,omitempty"`
 
 	// RepoCallKwargMatches is a list of call-site specs; the predicate holds when repo code
 	// has a call that matches any one of them (AGCFG-019, 020, 021). It reads

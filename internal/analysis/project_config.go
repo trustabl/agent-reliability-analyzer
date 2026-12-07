@@ -127,6 +127,7 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.UnscopedMCPCredential = sortHits(f.UnscopedMCPCredential)
 	f.PlainHTTPMCPServer = sortHits(f.PlainHTTPMCPServer)
 	f.DeprecatedMCPLaunch = sortHits(f.DeprecatedMCPLaunch)
+	f.HardcodedMCPCredential = sortHits(f.HardcodedMCPCredential)
 	f.UnscopedAllow = sortHits(f.UnscopedAllow)
 	f.LocalSettingsCommitted = sortHits(f.LocalSettingsCommitted)
 	f.CodexRiskyHooks = sortHits(f.CodexRiskyHooks)
@@ -434,6 +435,10 @@ type mcpServer struct {
 	// entries from MCPCFG-002 and MCPCFG-003. See mcp_client_scope.go for how it
 	// is read.
 	Env any `json:"env"`
+	// Headers and HTTPHeaders are the request headers of a remote server (Codex calls them
+	// http_headers). Typed any for the same reason as Env. AGCFG-024 reads them.
+	Headers     any `json:"headers" toml:"headers"`
+	HTTPHeaders any `json:"http_headers" toml:"http_headers"`
 }
 
 var launcherShells = map[string]bool{
@@ -478,7 +483,7 @@ func classifyMCPLaunch(s mcpServer) string {
 
 // mcpFileHits are the hits of one config file, one list per MCP rule.
 type mcpFileHits struct {
-	local, unpinned, scope, plainHTTP, deprecated []models.ConfigHit
+	local, unpinned, scope, plainHTTP, deprecated, credLit []models.ConfigHit
 }
 
 // mcpHits classifies one server entry. A repo-controlled launch (MCPCFG-002)
@@ -505,6 +510,9 @@ func mcpHits(s mcpServer, path string, line int, name string) mcpFileHits {
 	if why := classifyMCPDeprecated(s); why != "" {
 		add(&h.deprecated, why)
 	}
+	for _, why := range classifyMCPHeaders(s) {
+		add(&h.credLit, why)
+	}
 	return h
 }
 
@@ -514,6 +522,7 @@ func (h *mcpFileHits) merge(o mcpFileHits) {
 	h.scope = append(h.scope, o.scope...)
 	h.plainHTTP = append(h.plainHTTP, o.plainHTTP...)
 	h.deprecated = append(h.deprecated, o.deprecated...)
+	h.credLit = append(h.credLit, o.credLit...)
 }
 
 func addMCPHits(f *models.ProjectConfigFacts, h mcpFileHits) {
@@ -522,6 +531,7 @@ func addMCPHits(f *models.ProjectConfigFacts, h mcpFileHits) {
 	f.UnscopedMCPCredential = append(f.UnscopedMCPCredential, h.scope...)
 	f.PlainHTTPMCPServer = append(f.PlainHTTPMCPServer, h.plainHTTP...)
 	f.DeprecatedMCPLaunch = append(f.DeprecatedMCPLaunch, h.deprecated...)
+	f.HardcodedMCPCredential = append(f.HardcodedMCPCredential, h.credLit...)
 }
 
 func jsonMCPHits(path string, raw []byte) mcpFileHits {

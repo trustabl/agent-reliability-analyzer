@@ -128,4 +128,9 @@ package rules
 // gained in static batch 9. tool_source_reaches_sink keeps its closed sink set: a build below 54
 // rejects a sink value it does not know, so the new sink has its own predicate and a binary below 54
 // skips the rules that use it with META-005.
-const SupportedSchemaVersion = 54
+//
+// Schema 56 adds the repo_mcp_hardcoded_credential predicate (repo scope): a literal credential in a
+// request header or MCP client option, read from MCP client configs with a remote URL and from
+// Python and TypeScript source (AGCFG-024). 55 is held by static batch 10 on its own branch. A
+// binary below 56 skips the rule with META-005.
+const SupportedSchemaVersion = 56

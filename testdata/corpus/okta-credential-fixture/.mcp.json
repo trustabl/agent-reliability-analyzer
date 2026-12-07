@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "tools-bearer": {
+      "url": "https://mcp.example.test/v1",
+      "headers": { "Authorization": "Bearer a8f3k2m9q7x1v5b4n6c0z2" }
+    },
+    "tools-apikey": {
+      "type": "http",
+      "url": "https://mcp.example.test/v2",
+      "headers": { "X-API-Key": "k9d82hf72nd8s0a1b3c4d5e6", "Accept": "application/json" }
+    },
+    "from-env": {
+      "url": "https://mcp.example.test/v3",
+      "headers": { "Authorization": "Bearer ${MCP_TOKEN}", "X-API-Key": "${env:MCP_KEY}" }
+    },
+    "placeholder": {
+      "url": "https://mcp.example.test/v4",
+      "headers": { "Authorization": "Bearer your-token-here", "api-key": "<api key>" }
+    },
+    "stdio-with-env": {
+      "command": "node",
+      "args": ["server.js"],
+      "env": { "API_TOKEN": "z8s7d6f5g4h3j2k1l0" }
+    }
+  }
+}

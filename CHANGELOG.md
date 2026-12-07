@@ -14,6 +14,15 @@ upgraded.
 
 ### Added
 
+- **Okta rule 1: static credential on an outbound MCP or tool connection (rule schema 54 -> 56, one predicate; +1 rule).**
+  **AGCFG-024** (high, 0.75, `agent_config/mcp_credential_literal.yaml`, `repo_mcp_hardcoded_credential`,
+  `ProjectConfigFacts.HardcodedMCPCredential`, facts in `analysis/mcp_credential_literal.go`) flags a literal credential
+  header (Authorization, X-API-Key, api-key, X-Auth-Token, X-Access-Token, X-API-Token) on a remote server entry of an
+  MCP client config (the `.amazonq/` folder is now read), and in Python and TypeScript source a header dict or object
+  entry, a header assignment, `authorization_token`, and fastmcp `BearerAuth` / transport `auth` literals. Variable
+  references, environment and secret-manager reads and placeholders are silent; the value is never stored. 55 is held by
+  static batch 10 on its own branch. Rulebook doc: `docs/Policy/agent_config/mcp_credential_literal.md`.
+
 - **`trustabl update` and a once-a-day automatic update check.** `trustabl update` replaces a directly downloaded
   binary with the latest release after verifying it against `checksums.txt` (`--check` only reports). Interactive scans
   (both stdout and stderr a terminal, no CI detected) run the check at most once a day (`~/.config/trustabl/update-check.json`)
