@@ -22,6 +22,15 @@ upgraded.
   entry, a header assignment, `authorization_token`, and fastmcp `BearerAuth` / transport `auth` literals. Variable
   references, environment and secret-manager reads and placeholders are silent; the value is never stored. 55 is held by
   static batch 10 on its own branch. Rulebook doc: `docs/Policy/agent_config/mcp_credential_literal.md`.
+  **YAML MCP client configs (2026-12-07, no schema change, stays 56):** the same rule now reads the YAML configs of five
+  frameworks, each in the shape its project documents: mcp-agent (`mcp_agent.config.yaml`, `mcp.servers.<name>`
+  `url`/`headers`), fast-agent (`fast-agent.yaml`, `url` or an http(s) `target`), Continue (`.continue/**/*.yaml`,
+  `mcpServers[]` `url`/`requestOptions.headers`; `.continue/` is now walked), LibreChat (`librechat.yaml`) and docker
+  cagent (`remote.url`/`remote.headers` of `type: mcp` toolsets and `mcps`). The mcp-agent and fast-agent secrets files
+  are read only when no in-tree `.gitignore` ignores them. Same header names, literal test, placeholders and
+  variable-reference skips; reuses `repo_mcp_hardcoded_credential` (`analysis/mcp_credential_yaml.go`). A binary built
+  before this change reads no YAML and reports only the JSON, TOML and source sites. The rule text no longer says config files under a test path
+  are not read: they are read, and the finding is tagged as a test-path finding.
 
 - **`trustabl update` and a once-a-day automatic update check.** `trustabl update` replaces a directly downloaded
   binary with the latest release after verifying it against `checksums.txt` (`--check` only reports). Interactive scans

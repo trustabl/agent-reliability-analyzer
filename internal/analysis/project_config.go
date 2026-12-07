@@ -118,6 +118,9 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 		}
 	}
 
+	// AGCFG-024: the YAML MCP client configs (mcp-agent, fast-agent, Continue, LibreChat, cagent).
+	f.HardcodedMCPCredential = append(f.HardcodedMCPCredential, yamlMCPCredentialHits(manifest)...)
+
 	f.MCPAutoEnable = sortHits(f.MCPAutoEnable)
 	f.RiskyHooks = sortHits(f.RiskyHooks)
 	f.TrustOverrideEnv = sortHits(f.TrustOverrideEnv)

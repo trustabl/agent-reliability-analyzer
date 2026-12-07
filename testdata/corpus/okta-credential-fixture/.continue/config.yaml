@@ -1,0 +1,10 @@
+name: Local Assistant
+version: 1.0.0
+schema: v1
+models:
+  - name: GPT-4
+    provider: openai
+    model: gpt-4
+    requestOptions:
+      headers:
+        Authorization: Bearer q1w2e3r4t5y6u7i8
