@@ -14,6 +14,8 @@ upgraded.
 
 ### Added
 
+- Snap Store package `trustabl` (`snap/snapcraft.yaml`, `snap` job in the release workflow). It packs the checksum-verified release archive for linux amd64 and arm64; final releases go to `stable`, pre-releases to `edge`. The job is skipped until the `SNAPCRAFT_STORE_CREDENTIALS` secret exists. A snap install is detected by `trustabl update` and the automatic check, which print `sudo snap refresh trustabl` instead of replacing the read-only binary.
+
 - **`trustabl update` and a once-a-day automatic update check.** `trustabl update` replaces a directly downloaded
   binary with the latest release after verifying it against `checksums.txt` (`--check` only reports). Interactive scans
   (both stdout and stderr a terminal, no CI detected) run the check at most once a day (`~/.config/trustabl/update-check.json`)

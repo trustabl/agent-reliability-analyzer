@@ -126,7 +126,7 @@ func newUpdateCommand(tel *telemetry.Client) *cobra.Command {
 		Long: `Check GitHub for the latest Trustabl release and, for a binary installed from
 a release archive, replace this binary with it after verifying its checksum.
 
-Homebrew, Scoop, npm and container installs are managed by their package
+Homebrew, Scoop, Snap, npm and container installs are managed by their package
 manager: for those, the command prints the upgrade command to run instead.
 
 Interactive scans also run this check automatically, at most once a day. CI

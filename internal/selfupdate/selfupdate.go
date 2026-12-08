@@ -3,7 +3,7 @@
 // Policy (agreed with the team, Dec 2026):
 //   - Local, interactive runs: check at most once a day; a binary installed
 //     straight from a GitHub release replaces itself and prints one line.
-//   - Homebrew, Scoop, npm, container and plugin-pinned installs are owned by
+//   - Homebrew, Scoop, Snap, npm, container and plugin-pinned installs are owned by
 //     something else: never touch the file, print how to upgrade instead.
 //   - CI and integrations (non-interactive runs) never auto-update; they stay
 //     on the version they pinned.
@@ -55,6 +55,7 @@ const (
 	Scoop    Method = "scoop"
 	NPM      Method = "npm"
 	Docker   Method = "docker"
+	Snap     Method = "snap" // read-only squashfs; snapd refreshes it
 	// Integration is a binary a plugin or extension downloaded and pinned
 	// (Claude Code, Cursor, ...): it owns the version, so never replace it.
 	Integration Method = "integration"
@@ -71,6 +72,8 @@ func (m Method) UpgradeHint() string {
 		return "update the npm package that installed it"
 	case Docker:
 		return "pull the newer container image"
+	case Snap:
+		return "sudo snap refresh trustabl"
 	case Integration:
 		return "update the plugin or extension that installed it"
 	}
@@ -92,6 +95,8 @@ func DetectMethod(exe string, inContainer bool) Method {
 		return Docker
 	case strings.Contains(p, "/cellar/"), strings.Contains(p, "/homebrew/"), strings.Contains(p, "/linuxbrew/"):
 		return Homebrew
+	case strings.HasPrefix(p, "/snap/"):
+		return Snap
 	case strings.Contains(p, "/scoop/"):
 		return Scoop
 	case strings.Contains(p, "/node_modules/"):

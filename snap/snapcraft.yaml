@@ -1,0 +1,50 @@
+# Snap Store package for the Agent Reliability Analyzer.
+#
+# Built by the `snap` job in .github/workflows/release.yml from the SAME
+# release archive users download (checksum-verified first), so the snap runs
+# the exact binary that was released and attested. The job fills in `version`
+# and unpacks the binary into snap-bin/ before packing; this file is not meant
+# to be packed by hand.
+name: trustabl
+title: Agent Reliability Analyzer
+version: '0.0.0'
+summary: Scan AI agent code for reliability and security weaknesses
+description: |
+  Trustabl's Agent Reliability Analyzer inventories the agents, tools,
+  subagents, skills and MCP servers in a repository (Claude Agent SDK,
+  OpenAI Agents SDK, Google ADK, MCP, LangChain/LangGraph, CrewAI, AutoGen,
+  Pydantic AI, Vercel AI SDK) and checks them against an open rule catalog.
+  The scan is deterministic and runs offline. Output is SARIF or JSON.
+
+  Usage: trustabl scan <path>
+
+  The snap can read projects in your home directory and on removable media.
+  Source and docs: https://github.com/trustabl/agent-reliability-analyzer
+website: https://trustabl.ai
+source-code: https://github.com/trustabl/agent-reliability-analyzer
+issues: https://github.com/trustabl/agent-reliability-analyzer/issues
+license: Apache-2.0
+base: core24
+grade: stable
+confinement: strict
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  trustabl:
+    command: bin/trustabl
+    plugs:
+      - home
+      - removable-media
+      - network
+
+parts:
+  trustabl:
+    plugin: dump
+    source: snap-bin/
+    organize:
+      trustabl: bin/trustabl
+    stage:
+      - bin/trustabl
