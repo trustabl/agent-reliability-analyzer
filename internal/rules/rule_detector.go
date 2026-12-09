@@ -175,6 +175,15 @@ func (d repoRuleDetector) Detect(p models.RepoProfile, inv models.RepoInventory)
 		}
 		return out
 	}
+	// AGCFG-024 reports one finding per site, config entry or source line.
+	if on := d.rule.Match.RepoMCPHardcodedCredential; on != nil && *on {
+		hits := inv.ProjectConfig.HardcodedMCPCredential
+		out := make([]models.Finding, 0, len(hits))
+		for _, h := range hits {
+			out = append(out, findingFromRule(d.rule, models.ScopeRepo, h.Location.FilePath, h.Location.Line, h.Location.Line, ""))
+		}
+		return out
+	}
 	// AGCFG-019..021 report one finding per matching call, so two sites keep their own location.
 	if specs := d.rule.Match.RepoCallKwargMatches; len(specs) > 0 {
 		hits := PredRepoCallKwargHits(specs, inv)
@@ -303,6 +312,8 @@ func configHitLocation(m MatchExpr, pc models.ProjectConfigFacts) (string, int) 
 		hits = pc.LocalSettingsCommitted
 	case m.RepoMCPConfigLaunchesDeprecatedPackage != nil:
 		hits = pc.DeprecatedMCPLaunch
+	case m.RepoMCPConfigEnvLoadsCode != nil:
+		hits = pc.CodeLoadingMCPEnv
 	}
 	if len(hits) == 0 {
 		return "", 0

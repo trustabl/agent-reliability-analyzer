@@ -1,0 +1,20 @@
+version: 1.2.1
+mcpServers:
+  crm:
+    type: streamable-http
+    url: https://crm.example.test/mcp
+    headers:
+      Authorization: "Bearer h7g6f5d4s3a2p1o9"
+  private-openid:
+    type: streamable-http
+    url: https://mcp.example.test/mcp
+    headers:
+      Authorization: "Bearer {{LIBRECHAT_OPENID_ACCESS_TOKEN}}"
+  tools:
+    url: https://tools.example.test/mcp
+    headers:
+      X-API-Key: "${TOOLS_KEY}"
+  puppeteer:
+    type: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-puppeteer"]

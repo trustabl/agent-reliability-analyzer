@@ -205,6 +205,9 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoMCPConfigUnscopedCredential != nil && (len(inv.ProjectConfig.UnscopedMCPCredential) > 0) != *e.RepoMCPConfigUnscopedCredential {
 		return false
 	}
+	if e.RepoMCPHardcodedCredential != nil && (len(inv.ProjectConfig.HardcodedMCPCredential) > 0) != *e.RepoMCPHardcodedCredential {
+		return false
+	}
 	if e.RepoMCPConfigRemotePlainHTTP != nil && (len(inv.ProjectConfig.PlainHTTPMCPServer) > 0) != *e.RepoMCPConfigRemotePlainHTTP {
 		return false
 	}
@@ -269,6 +272,9 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 		return false
 	}
 	if e.RepoMCPConfigLaunchesDeprecatedPackage != nil && (len(inv.ProjectConfig.DeprecatedMCPLaunch) > 0) != *e.RepoMCPConfigLaunchesDeprecatedPackage {
+		return false
+	}
+	if e.RepoMCPConfigEnvLoadsCode != nil && (len(inv.ProjectConfig.CodeLoadingMCPEnv) > 0) != *e.RepoMCPConfigEnvLoadsCode {
 		return false
 	}
 	if len(e.RepoCallKwargMatches) > 0 && len(PredRepoCallKwargHits(e.RepoCallKwargMatches, inv)) == 0 {
@@ -603,6 +609,9 @@ func (e MatchExpr) EvaluateTool(t models.ToolDef, pf analysis.ParsedFile) bool {
 	if e.HasHTTPCallWithoutTimeout != nil && PredHasHTTPCallWithoutTimeout(t) != *e.HasHTTPCallWithoutTimeout {
 		return false
 	}
+	if e.ToolCredentialHeaderFollowsRedirects != nil && PredToolCredentialHeaderFollowsRedirects(t, pf) != *e.ToolCredentialHeaderFollowsRedirects {
+		return false
+	}
 	if e.Always != nil && !*e.Always {
 		// `always: false` matches nothing; `always: true` is a no-op (the
 		// vacuous-true semantics already make an empty MatchExpr match).
@@ -679,8 +688,9 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"name_in": true, "name_has_prefix": true, "has_body_text": true,
 		"has_description_text": true, "description_length_lt": true,
 		"param_name_matches": true, "call_without_kwarg": true,
-		"call_uses_unnormalized_path_param": true,
-		"tool_decorator_kwarg_value":        true, "tool_decorator_kwarg_present": true,
+		"call_uses_unnormalized_path_param":        true,
+		"tool_credential_header_follows_redirects": true,
+		"tool_decorator_kwarg_value":               true, "tool_decorator_kwarg_present": true,
 		"tool_claim_use": true, "tool_description_has_hidden_text": true,
 		"tool_source_reaches_sink":        true,
 		"tool_flow_reaches_sink":          true,
@@ -782,6 +792,7 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_mcp_config_launches_unpinned_package":        true,
 		"repo_mcp_config_unscoped_credential":              true,
 		"repo_mcp_config_remote_plain_http":                true,
+		"repo_mcp_hardcoded_credential":                    true,
 		"repo_codex_hook_runs_repo_command":                true,
 		"repo_agents_md_has_hidden_text":                   true,
 		"repo_harness_guidance_has_hidden_text":            true,
@@ -808,6 +819,7 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_settings_allow_unscoped_grant":               true,
 		"repo_claude_settings_local_committed":             true,
 		"repo_mcp_config_launches_deprecated_package":      true,
+		"repo_mcp_config_env_loads_code":                   true,
 		"repo_mcp_server_binds_all_interfaces_unprotected": true,
 		"repo_mcp_prefix_containment_unsafe":               true,
 		"repo_mcp_stdio_client_nonliteral_command":         true,
@@ -848,6 +860,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.HasDynamicURLCall != nil, "has_dynamic_url_call")
 	add(e.HasUnpinnedSchemeURLCall != nil, "has_unpinned_scheme_url_call")
 	add(e.HasHTTPCallWithoutTimeout != nil, "has_http_call_without_timeout")
+	add(e.ToolCredentialHeaderFollowsRedirects != nil, "tool_credential_header_follows_redirects")
 	add(len(e.NameIn) > 0, "name_in")
 	add(len(e.NameHasPrefix) > 0, "name_has_prefix")
 	add(len(e.HasBodyText) > 0, "has_body_text")
@@ -938,6 +951,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoMCPConfigLaunchesUnpinnedPackage != nil, "repo_mcp_config_launches_unpinned_package")
 	add(e.RepoMCPConfigUnscopedCredential != nil, "repo_mcp_config_unscoped_credential")
 	add(e.RepoMCPConfigRemotePlainHTTP != nil, "repo_mcp_config_remote_plain_http")
+	add(e.RepoMCPHardcodedCredential != nil, "repo_mcp_hardcoded_credential")
 	add(e.RepoCodexHookRunsRepoCommand != nil, "repo_codex_hook_runs_repo_command")
 	add(e.RepoAgentsMdHasHiddenText != nil, "repo_agents_md_has_hidden_text")
 	add(e.RepoHarnessGuidanceHasHiddenText != nil, "repo_harness_guidance_has_hidden_text")
@@ -964,6 +978,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoSettingsAllowUnscopedGrant != nil, "repo_settings_allow_unscoped_grant")
 	add(e.RepoClaudeSettingsLocalCommitted != nil, "repo_claude_settings_local_committed")
 	add(e.RepoMCPConfigLaunchesDeprecatedPackage != nil, "repo_mcp_config_launches_deprecated_package")
+	add(e.RepoMCPConfigEnvLoadsCode != nil, "repo_mcp_config_env_loads_code")
 	add(e.RepoMCPServerBindsAllInterfacesUnprotected != nil, "repo_mcp_server_binds_all_interfaces_unprotected")
 	add(e.RepoMCPPrefixContainmentUnsafe != nil, "repo_mcp_prefix_containment_unsafe")
 	add(e.RepoMCPStdioClientNonliteralCommand != nil, "repo_mcp_stdio_client_nonliteral_command")

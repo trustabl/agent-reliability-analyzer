@@ -738,6 +738,10 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   mark, and `import_module` or `__import__` of a parameter, are recorded as `reflect_call`. `record` drops a `sel` origin for each other sink
   class, and an origin built by joining the parameter with other text is not recorded, so the batch 6 and 7 flows are unchanged.
   `reflect_call` is not a value of `tool_source_reaches_sink`, because a build below 54 rejects an unknown value there.
+- **Static batch 10 facts (schema 55).** `repo_mcp_config_env_loads_code` reads `ProjectConfigFacts.CodeLoadingMCPEnv` from the env map of each
+  server entry in a JSON MCP config (`analysis/mcp_env_code.go`, called from `mcpHits`; the Codex TOML path drops it).  `tool_credential_header_follows_redirects` runs `ToolCredHeaderFollowsRedirectsPy` over the tool's function node (Python) or reads the
+  `cred_header_redirect` handler fact set in `tsHandlerFacts` (fetch); httpx counts as following redirects when `follow_redirects=True` is set.
+  `ingestion.shouldSkipDir` no longer skips `.amazonq`.
 - **TypeScript OpenAI tool claims** (`ts_claim_use.go`, schema 35) —
   `extractTSOpenAITool` calls `stampTSOpenAIClaim`, which stamps `claim_use`
   when the zod `parameters` declare `claim` and `execute` is an inline function

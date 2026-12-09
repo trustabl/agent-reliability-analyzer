@@ -1,0 +1,115 @@
+# Starts the engine-bump workflow in every integration that pins the analyzer,
+# so each one opens its pin-bump pull request on the day of a release instead
+# of at its next weekly run.
+#
+# Each integration repository has its own engine-bump workflow that knows its
+# pin: which files name the version, the SHA-256 values where it keeps them,
+# the bundle to rebuild and the plugin version to bump. This workflow does not
+# repeat that; it checks the release, then starts those workflows. Nothing
+# merges by itself: a person reviews each pull request, and tags the
+# integration's own release where it has one.
+#
+# When it runs:
+# - release.yml calls it after a final release. goreleaser publishes with
+#   GITHUB_TOKEN, and GitHub does not start other workflows from events that
+#   GITHUB_TOKEN causes, so `release: published` alone never fires for a
+#   release this repository builds.
+# - `release: published` covers a release a person publishes by hand.
+# - workflow_dispatch runs it again for a version, for example after the
+#   secret is added.
+#
+# Needs the INTEGRATIONS_BUMP_TOKEN secret: a token that may run workflows
+# (Actions: read and write) in the repositories listed below. Until it exists
+# the workflow skips with a notice, so a release never fails over it.
+#
+# Not covered, because they live outside GitHub: the GitLab component
+# (gitlab.com/trustabl-ai/components, templates/scan.yml) and the Bitbucket
+# pipe (bitbucket.org/hoolisoftware/trustabl-pipe, then the official-pipes
+# catalog). Bump those by hand.
+name: bump-integrations
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Analyzer release to roll out, e.g. v0.1.18. It must be the latest release.
+        required: true
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.release.outputs.go }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.version || github.event.release.tag_name }}
+          HAS_TOKEN: ${{ secrets.INTEGRATIONS_BUMP_TOKEN != '' }}
+        run: |
+          TAG="v${TAG#v}"
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::notice::INTEGRATIONS_BUMP_TOKEN is not set; skipping the integration pin bumps for $TAG."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" = true ]; then
+            echo "::notice::$TAG is a pre-release; the integrations keep their pins."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The engine-bump workflows move to the latest release whatever tag
+          # this run was given, so only run for the latest one.
+          LATEST=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ "$TAG" != "$LATEST" ]; then
+            echo "::error::$TAG is not the latest release ($LATEST). The integrations bump to the latest release, so run this for $LATEST."
+            exit 1
+          fi
+          # Every integration checks its download against checksums.txt. Make sure
+          # the published archives match it before pointing them all at it.
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/release"
+          (cd "$RUNNER_TEMP/release" && sha256sum -c checksums.txt)
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+  bump:
+    needs: check
+    if: needs.check.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every trustabl repository whose engine-bump workflow moves an analyzer
+        # pin. Add a repository here when it gets one.
+        repo:
+          - agent-dashboard
+          - agent-reliability-skills
+          - ai-sdk-tool
+          - claude-plugin
+          - code-execution-agent-reliability-analyzer
+          - code-execution-agent-reliability-skills
+          - pydantic-ai-agent-reliability-skills
+          - pydantic-ai-tool
+          - trustabl-action
+          - trustabl-aws
+          - trustabl-azure-devops
+          - trustabl-cursor
+          - trustabl-forge-action
+          - trustabl-vscode
+    steps:
+      - name: Start engine-bump in trustabl/${{ matrix.repo }}
+        env:
+          GH_TOKEN: ${{ secrets.INTEGRATIONS_BUMP_TOKEN }}
+          REPO: trustabl/${{ matrix.repo }}
+        run: |
+          gh workflow run engine-bump.yml -R "$REPO"
+          echo "Started engine-bump in [$REPO](https://github.com/$REPO/actions/workflows/engine-bump.yml)." >> "$GITHUB_STEP_SUMMARY"

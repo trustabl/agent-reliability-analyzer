@@ -59,7 +59,9 @@ type MatchExpr struct {
 	// HasHTTPCallWithoutTimeout is TypeScript-only (backed by the http_no_timeout
 	// discovery fact); see PredHasHTTPCallWithoutTimeout.
 	HasHTTPCallWithoutTimeout *bool `yaml:"has_http_call_without_timeout,omitempty"`
-	Always                    *bool `yaml:"always,omitempty"`
+	// ToolCredentialHeaderFollowsRedirects: a credential header on an HTTP call to an unfixed host with redirects on (MCP-226).
+	ToolCredentialHeaderFollowsRedirects *bool `yaml:"tool_credential_header_follows_redirects,omitempty"`
+	Always                               *bool `yaml:"always,omitempty"`
 
 	// String-list predicates
 	NameIn             []string `yaml:"name_in,omitempty"`
@@ -222,6 +224,9 @@ type MatchExpr struct {
 	RepoSettingsAllowUnscopedGrant         *bool `yaml:"repo_settings_allow_unscoped_grant,omitempty"`
 	RepoClaudeSettingsLocalCommitted       *bool `yaml:"repo_claude_settings_local_committed,omitempty"`
 	RepoMCPConfigLaunchesDeprecatedPackage *bool `yaml:"repo_mcp_config_launches_deprecated_package,omitempty"`
+	RepoMCPHardcodedCredential             *bool `yaml:"repo_mcp_hardcoded_credential,omitempty"`
+	// RepoMCPConfigEnvLoadsCode: a JSON MCP client config server entry whose env sets a code-loading variable (MCPCFG-007).
+	RepoMCPConfigEnvLoadsCode *bool `yaml:"repo_mcp_config_env_loads_code,omitempty"`
 
 	// RepoCallKwargMatches is a list of call-site specs; the predicate holds when repo code
 	// has a call that matches any one of them (AGCFG-019, 020, 021). It reads

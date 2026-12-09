@@ -322,6 +322,17 @@ func PredHasHTTPCallWithoutTimeout(t models.ToolDef) bool {
 	return t.Facts["http_no_timeout"] == "true"
 }
 
+// PredToolCredentialHeaderFollowsRedirects reports whether the tool handler sends a credential in
+// a header other than Authorization (X-API-Key and similar) on an HTTP call to a host the code
+// does not fix, with redirects left on. Python reads the function body; TypeScript reads the
+// cred_header_redirect fact that tsHandlerFacts records for fetch calls.
+func PredToolCredentialHeaderFollowsRedirects(t models.ToolDef, pf analysis.ParsedFile) bool {
+	if models.IsTSOrJS(t.Language) {
+		return t.Facts["cred_header_redirect"] == "true"
+	}
+	return analysis.ToolCredHeaderFollowsRedirectsPy(analysis.FindFunctionNode(t, pf), pf.Source)
+}
+
 // ─── string-list predicates ───────────────────────────────────────────────────
 
 // toolNameForMatch returns the name predicates should match against.

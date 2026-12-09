@@ -61,6 +61,60 @@ jobs:
             dist/*.zip
             dist/checksums.txt
 
+  # Snap Store (snap name "trustabl"). Packs the released linux archive, after
+  # checking it against checksums.txt, so the snap is the exact attested
+  # binary. One native runner per arch. Skipped (with a notice) until the
+  # SNAPCRAFT_STORE_CREDENTIALS secret exists, so a release never fails
+  # because the store is not set up. Pre-releases go to the edge channel.
+  snap:
+    needs: release
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    steps:
+      - name: Check the Snap Store is set up
+        id: gate
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::notice::SNAPCRAFT_STORE_CREDENTIALS is not set; skipping the Snap Store upload."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.enabled == 'true'
+      - name: Fetch and verify the release binary
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ARCHIVE="trustabl_${VERSION}_linux_${{ matrix.arch }}.tar.gz"
+          gh release download "$GITHUB_REF_NAME" -p "$ARCHIVE" -p checksums.txt -D dl
+          (cd dl && grep "  ${ARCHIVE}\$" checksums.txt | sha256sum -c -)
+          mkdir -p snap-bin
+          tar -xzf "dl/${ARCHIVE}" -C snap-bin trustabl
+          sed -i "s/^version: .*/version: '${VERSION}'/" snap/snapcraft.yaml
+          case "$GITHUB_REF_NAME" in
+            *-*) echo "CHANNEL=edge" >> "$GITHUB_ENV" ;;
+            *)   echo "CHANNEL=stable" >> "$GITHUB_ENV" ;;
+          esac
+      - uses: snapcore/action-build@v1
+        if: steps.gate.outputs.enabled == 'true'
+        id: build
+      - uses: snapcore/action-publish@v1
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: ${{ env.CHANNEL }}
+
   # Docker is built separately on Linux: macOS runners can't run Docker, and the
   # image is linux-only anyway. This job builds the two static linux binaries
   # with zig and assembles a multi-arch image with buildx (the Dockerfile copies
@@ -138,3 +192,18 @@ jobs:
           annotations: |
             index:io.modelcontextprotocol.server.name=io.github.trustabl/agent-reliability-analyzer
             manifest:io.modelcontextprotocol.server.name=io.github.trustabl/agent-reliability-analyzer
+
+  # Starts each integration's engine-bump workflow (bump-integrations.yml), so
+  # their pin-bump pull requests open the day of the release. Final releases
+  # only. It is called from here because a release goreleaser publishes with
+  # GITHUB_TOKEN does not fire `release: published` for other workflows.
+  # Skipped with a notice until the INTEGRATIONS_BUMP_TOKEN secret exists.
+  bump-integrations:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bump-integrations.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets: inherit

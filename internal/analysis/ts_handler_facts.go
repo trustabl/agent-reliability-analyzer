@@ -15,6 +15,7 @@ func tsHandlerFacts(handler *sitter.Node, src []byte) map[string]string {
 	if handler == nil {
 		return out
 	}
+	credVars := tsCredHeaderVars(handler, src)
 	astutil.Walk(handler, func(n *sitter.Node) bool {
 		// new_expression: `new Function(...)` is NOT a call_expression; its
 		// constructor identifier is at ChildByFieldName("constructor").
@@ -59,6 +60,9 @@ func tsHandlerFacts(handler *sitter.Node, src []byte) map[string]string {
 			"axios.patch", "axios.request", "got", "got.get", "got.post",
 			"undici.fetch", "undici.request":
 			out["http_call"] = "true"
+			if (text == "fetch" || text == "undici.fetch") && tsFetchCredHeaderRedirect(n, src, credVars) {
+				out["cred_header_redirect"] = "true"
+			}
 			if urlArgIsDynamic(n, src) {
 				out["dynamic_url"] = "true"
 				if !URLArgSchemePinned(firstArg(n), src) {
