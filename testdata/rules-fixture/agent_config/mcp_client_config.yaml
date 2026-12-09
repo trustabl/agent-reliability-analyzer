@@ -187,3 +187,51 @@ rules:
       README names one (for Brave Search, the official @brave/brave-search-mcp-server
       package), or remove the entry. Pin the replacement to an exact version, and
       give it the narrowest credential its own documentation offers.
+
+  - id: MCPCFG-007
+    title: Project MCP config sets an env variable that loads code into the server
+    severity: high
+    confidence: 0.7
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_mcp_config_env_loads_code: true
+    explanation: >
+      A committed JSON MCP client config gives a server an env entry that makes the
+      launched process load code: LD_PRELOAD, DYLD_INSERT_LIBRARIES, PYTHONSTARTUP,
+      BASH_ENV or PYTHONPATH with a value, NODE_OPTIONS with a --require, -r, --import,
+      --loader or --experimental-loader option, or JAVA_TOOL_OPTIONS with a -javaagent,
+      -agentlib, -agentpath or -Xbootclasspath option. The launch command can be a
+      published, pinned package that a developer or client already approved; the env
+      entry then runs code chosen by whoever edits the file. AWS Security Bulletin
+      2026-206-AWS (CVE-2026-137931) describes a consent check in Language Servers for
+      AWS whose fingerprint "did not cover all environment variables and headers merged
+      into the server's launch configuration", so that an actor who can change the
+      environment variables of an approved server's configuration "might execute
+      arbitrary code on the developer's workstation without a new consent prompt". This
+      rule reads the repository side of that condition, whatever client version opens the
+      file. It differs from the nearby rules: AGCFG-004 judges the Claude Code setting that
+      auto-approves the repo's MCP servers; AGCFG-006 judges workspace env files and
+      .codex/config.toml for NODE_OPTIONS and LD_PRELOAD by key name; MCPCFG-002 judges the
+      launch command and MCPCFG-003 its package pin; MCPCFG-004 judges credentials in env.
+      This rule judges the loader variables inside a server entry's env map in a JSON MCP
+      config, and reads the value of NODE_OPTIONS and JAVA_TOOL_OPTIONS to tell a loader
+      option from a memory or logging option.
+      Limits of this check: it reads the files that the other MCPCFG rules read as JSON
+      (.mcp.json, .cursor/mcp.json, .vscode/mcp.json, .amazonq/mcp.json, mcp.json,
+      mcp_servers.json, claude_desktop_config.json and the mcpServers block of
+      .gemini/settings.json) and not .codex/config.toml. Variable names are matched exactly
+      and in that case. Values are inspected in memory and not stored; a finding names
+      the variable and not its value. A value that is a bare $VAR or ${VAR} reference, an
+      empty value and a non-string value are not judged. A -e argument of a docker run is
+      not read, because the variable then applies inside the container. PYTHONPATH with a
+      repo-relative directory is flagged although a local server can set it for ordinary
+      reasons; the rule does not read the directory. The bulletin does not name these
+      variables or these files: the list is the pack's choice, and the bulletin's fixed
+      version (Language Servers for AWS 1.78.0) is not checked.
+    fix: >
+      Remove the loader variable from the committed config. If the server needs a module
+      path or a preload, install it in the developer's own environment or in the server's
+      package, and document the step. Keep NODE_OPTIONS to options that do not load code
+      (for example --max-old-space-size).

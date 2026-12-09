@@ -441,6 +441,11 @@ type ProjectConfigFacts struct {
 	// PlainHTTPMCPServer is a remote server URL (url or httpUrl) with the http
 	// scheme and a host that is not loopback. MCPCFG-005.
 	PlainHTTPMCPServer []ConfigHit `json:"plain_http_mcp_server,omitempty"`
+	// HardcodedMCPCredential is a literal credential on an outbound MCP or tool connection: a
+	// credential header with a literal value on a remote server entry of an MCP client config, or in
+	// Python and TypeScript source (a header dict entry, a header assignment, fastmcp bearer
+	// options). The value is never stored. AGCFG-024.
+	HardcodedMCPCredential []ConfigHit `json:"hardcoded_mcp_credential,omitempty"`
 	// CodexRiskyHooks is kept apart from RiskyHooks on purpose: Codex skips a
 	// project hook until the user reviews and trusts it, so AGCFG-005's "runs
 	// before trust" claim does not hold for it. AGCFG-008 reads this list.
@@ -518,6 +523,10 @@ type ProjectConfigFacts struct {
 	// DeprecatedMCPLaunch is a server started by a package runner on a package
 	// that the modelcontextprotocol/servers README lists as archived. MCPCFG-006.
 	DeprecatedMCPLaunch []ConfigHit `json:"deprecated_mcp_launch,omitempty"`
+	// CodeLoadingMCPEnv is a server entry in a JSON MCP client config whose env map sets a variable
+	// that loads code (NODE_OPTIONS with a loader option, LD_PRELOAD, PYTHONPATH and similar). The
+	// Reason names the variable only, never its value. MCPCFG-007.
+	CodeLoadingMCPEnv []ConfigHit `json:"code_loading_mcp_env,omitempty"`
 	// AgentPRSelfApproval is a command line in agent-invocable code that runs gh pr review
 	// with --approve (or -a), or gh pr merge with --admin: a skill's SKILL.md code block or
 	// bundled script, a slash command's code block, a Claude Code hook command, or a shell

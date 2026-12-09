@@ -724,6 +724,11 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `handler_param` to the `resume` keyword of `ClaudeAgentOptions`. `SkillScriptPrintsSecret` runs the pass over a Python
   skill script (module-level assignments visible inside functions) and stamps `BundledFile.PrintsSecret`. Predicates:
   `tool_flow_reaches_sink`, `repo_source_reaches_sink`, `skill_bundled_script_prints_secret`.
+- **Static batch 11 facts (schema 57).** `analysis/static_batch11.go` adds three `MCPCodeFact` kinds, run from `DiscoverMCPCode` on each Python and TypeScript file with no MCP import gate.
+  `host_only_local_gate` (`repo_http_host_only_local_gate`): a function that reads the request Host and tests it against the loopback names, in a Starlette, FastAPI or Express file with no
+  peer-address read anywhere in it. `allowlist_skips_missing_id` (`repo_allowlist_helper_skips_missing_id`): an assert, check or is-allowed helper that returns on a missing identifier and later
+  tests it for membership. `openlit_guard_fails_open` (`repo_openlit_guard_fails_open`): an `openlit.init` call with a redact or warn guard and the fail-open flag unset or True. The kind list keeps its
+  MCP name; the third kind is not MCP-specific.
 - **Static batch 12 facts (schema 58).** `analysis/static_batch12.go` adds two `MCPCodeFact` kinds, `tls_verify_off_in_cert_handler` (an except clause that names a certificate failure and turns verification off, read from
   the syntax tree outside strings and comments) and `result_error_dropped` (a function that returns the content of a `CallToolResult` and never names `isError`); `analysis/static_batch12_config.go` fills
   `ProjectConfigFacts.ClientEndpointOverride` (repo-root `opencode.json`/`opencode.jsonc`, host reduced to a class) and `GuidanceUnenforced` (CLAUDE.md and AGENTS.md sentences against the committed Claude Code
@@ -738,6 +743,10 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   mark, and `import_module` or `__import__` of a parameter, are recorded as `reflect_call`. `record` drops a `sel` origin for each other sink
   class, and an origin built by joining the parameter with other text is not recorded, so the batch 6 and 7 flows are unchanged.
   `reflect_call` is not a value of `tool_source_reaches_sink`, because a build below 54 rejects an unknown value there.
+- **Static batch 10 facts (schema 55).** `repo_mcp_config_env_loads_code` reads `ProjectConfigFacts.CodeLoadingMCPEnv` from the env map of each
+  server entry in a JSON MCP config (`analysis/mcp_env_code.go`, called from `mcpHits`; the Codex TOML path drops it).  `tool_credential_header_follows_redirects` runs `ToolCredHeaderFollowsRedirectsPy` over the tool's function node (Python) or reads the
+  `cred_header_redirect` handler fact set in `tsHandlerFacts` (fetch); httpx counts as following redirects when `follow_redirects=True` is set.
+  `ingestion.shouldSkipDir` no longer skips `.amazonq`.
 - **TypeScript OpenAI tool claims** (`ts_claim_use.go`, schema 35) —
   `extractTSOpenAITool` calls `stampTSOpenAIClaim`, which stamps `claim_use`
   when the zod `parameters` declare `claim` and `execute` is an inline function

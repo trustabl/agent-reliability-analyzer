@@ -60,6 +60,7 @@ func DiscoverMCPCode(py, ts []ParsedFile) []models.MCPCodeFact {
 		}
 		out = append(out, discoverPyMCPCode(pf)...)
 		out = append(out, discoverStaticBatch12(pf, true)...)
+		out = append(out, discoverStaticBatch11(pf, true)...)
 	}
 	for _, pf := range ts {
 		if pf.Tree == nil || pathclass.Classify(pf.RelPath) == models.OriginTest {
@@ -67,6 +68,7 @@ func DiscoverMCPCode(py, ts []ParsedFile) []models.MCPCodeFact {
 		}
 		out = append(out, discoverTSMCPCode(pf)...)
 		out = append(out, discoverStaticBatch12(pf, false)...)
+		out = append(out, discoverStaticBatch11(pf, false)...)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].FilePath != out[j].FilePath {

@@ -29,6 +29,17 @@ const (
 	// MCPCodeResultErrorDropped is a function that reads the content of an MCP CallToolResult and
 	// never names isError or is_error (MCP-230).
 	MCPCodeResultErrorDropped MCPCodeKind = "result_error_dropped"
+	// MCPCodeHostOnlyLocalGate is a function that limits management routes to local callers by
+	// testing the request Host against the loopback names, in a file that reads no peer address
+	// (MCP-228).
+	MCPCodeHostOnlyLocalGate MCPCodeKind = "host_only_local_gate"
+	// MCPCodeAllowlistSkipsMissingID is an allowlist helper that returns without denying when its
+	// extracted ID is None, undefined or null, before the membership test (AGSRV-003).
+	MCPCodeAllowlistSkipsMissingID MCPCodeKind = "allowlist_skips_missing_id"
+	// MCPCodeOpenlitGuardFailsOpen is an openlit.init call with a redact or warn guard and
+	// guard_fail_open absent or True (OBS-017). The list is the repo code-fact list; the name is
+	// historical and the kind is not MCP-specific.
+	MCPCodeOpenlitGuardFailsOpen MCPCodeKind = "openlit_guard_fails_open"
 )
 
 // MCPCodeFact is one site in MCP server or client source code that matches an MCPCodeKind. Only

@@ -192,3 +192,18 @@ jobs:
           annotations: |
             index:io.modelcontextprotocol.server.name=io.github.trustabl/agent-reliability-analyzer
             manifest:io.modelcontextprotocol.server.name=io.github.trustabl/agent-reliability-analyzer
+
+  # Starts each integration's engine-bump workflow (bump-integrations.yml), so
+  # their pin-bump pull requests open the day of the release. Final releases
+  # only. It is called from here because a release goreleaser publishes with
+  # GITHUB_TOKEN does not fire `release: published` for other workflows.
+  # Skipped with a notice until the INTEGRATIONS_BUMP_TOKEN secret exists.
+  bump-integrations:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/bump-integrations.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets: inherit

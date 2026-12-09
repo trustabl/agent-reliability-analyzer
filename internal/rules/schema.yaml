@@ -205,6 +205,16 @@ rules:
 #                           with no signal/timeout/abortSignal option — an unbounded
 #                           HTTP call that can hang the agent's run loop. Python
 #                           tools use call_without_kwarg with `timeout` instead.
+#   tool_credential_header_follows_redirects: true | false
+#                           The tool handler sends a credential in a header named x-api-key, api-key,
+#                           apikey, x-auth-token, x-access-token or x-api-token (case-insensitive, _ read
+#                           as -) on an HTTP call whose URL does not name a fixed host, with redirects on:
+#                           requests and aiohttp with allow_redirects absent or True (requests.head is
+#                           skipped), httpx with follow_redirects=True on the call or its same-function
+#                           client, fetch with no redirect option or "follow" (TypeScript fact
+#                           cred_header_redirect). The header is read in a dict or object literal, a
+#                           variable of the function that holds or is assigned the key, or a client
+#                           constructor. MCP-226 (Python) and MCP-227 (TypeScript).
 #   always:                 sentinel — `false` matches nothing; `true` is a no-op
 #                           (an empty match{} is already vacuously true)
 #
@@ -1183,6 +1193,31 @@ rules:
 #       or pnpm and whose argument array holds add, install or i followed by an identifier,
 #       template, concatenation or member expression, in a file with no .test(, semver,
 #       .valid( or .satisfies( outside comments (MCPCodeFact kind pkg_install_spec). MCP-210.
+#   repo_http_host_only_local_gate: true | false
+#       Schema 57. In a Python file that imports starlette or fastapi, or a TypeScript or JavaScript
+#       file that imports express, a function reads the request Host (request.url.hostname,
+#       request.headers["host"], request.headers.get("host"); req.hostname, req.headers.host,
+#       req.headers["host"], req.get("host")) and tests it against the loopback names localhost,
+#       127.0.0.1 and ::1, directly, through a name bound to a set of those names and nothing else, or through a same-file
+#       helper that does. The function must read the request path, or the file must register a route
+#       whose path names admin, management, internal, debug or shutdown, and the file must name one of
+#       those words. A file that reads a peer address (request.client, scope["client"],
+#       remoteAddress, req.ip) is not judged: the fix moved the read into a helper (MCPCodeFact kind
+#       host_only_local_gate). MCP-228.
+#   repo_allowlist_helper_skips_missing_id: true | false
+#       Schema 57. A function named like assert*Allow*, check*Allow* or is*Allowed* (Python or
+#       TypeScript) has an if whose condition, or one of its or-operands, tests an identifier against
+#       None, undefined or null, whose branch is one return that lets the call pass (a bare return,
+#       None or undefined in an assert or check helper; True or true in any helper), and the function
+#       later uses that identifier in a membership test (in, includes, has, indexOf, some, find, a
+#       callee named like allow or permit) (MCPCodeFact kind allowlist_skips_missing_id). AGSRV-003.
+#   repo_openlit_guard_fails_open: true | false
+#       Schema 57. A call to openlit.init (or init imported from openlit) whose guards list holds a
+#       PII, PromptInjection, SensitiveTopic, TopicRestriction, Moderation, Schema or Custom guard
+#       with action "redact" or "warn" as a string literal, and guard_fail_open (guardFailOpen in
+#       TypeScript) absent or the literal True (true). A value held in a variable, a splat or spread
+#       and a guard with no action argument are not judged (MCPCodeFact kind
+#       openlit_guard_fails_open). OBS-017.
 #   repo_tls_verify_off_in_cert_handler: true | false
 #       Schema 58. In a Python file, an except clause that names a certificate failure (the exception
 #       type SSLCertVerificationError, CertificateError or SSLError, or the text
@@ -1263,6 +1298,27 @@ rules:
 #       An MCP client config entry is started by npx, bunx, pnpm dlx, uvx, uv tool run or
 #       pipx run on a package that the modelcontextprotocol/servers README lists as
 #       archived, at any version (ProjectConfigFacts.DeprecatedMCPLaunch). MCPCFG-006.
+#   repo_mcp_hardcoded_credential: true | false
+#       A literal credential on an outbound MCP or tool connection (ProjectConfigFacts.
+#       HardcodedMCPCredential). Config: an MCP client config server entry with a url or httpUrl and a
+#       headers map (Codex: http_headers) holding Authorization, X-API-Key, api-key, X-Auth-Token,
+#       X-Access-Token or X-API-Token with a literal value. Source (Python and TypeScript, outside
+#       test paths): a dict or object entry with one of those names, or authorization_token, whose
+#       value is a string literal; headers["Authorization"] = "..." and headers.set("Authorization",
+#       "..."); and in a file that mentions fastmcp, the token of BearerAuth and the auth option of
+#       StreamableHttpTransport and SSETransport. A literal is at least 8 characters after an
+#       optional Bearer, Basic or Token scheme, with no whitespace, and is not a variable reference
+#       (${VAR}, $VAR, %VAR%, {{VAR}}, <VAR>, env:), a placeholder or a bare variable name. The value
+#       is never stored. One finding per site. AGCFG-024.
+#   repo_mcp_config_env_loads_code: true | false
+#       A server entry in a JSON MCP client config (.mcp.json, .cursor/mcp.json, .vscode/mcp.json,
+#       .amazonq/mcp.json, mcp.json, mcp_servers.json, claude_desktop_config.json, the mcpServers
+#       block of .gemini/settings.json) has an env map that sets LD_PRELOAD, DYLD_INSERT_LIBRARIES,
+#       PYTHONSTARTUP, BASH_ENV or PYTHONPATH to a non-empty value, NODE_OPTIONS with a --require,
+#       -r, --import, --loader or --experimental-loader option, or JAVA_TOOL_OPTIONS with a
+#       -javaagent, -agentlib, -agentpath or -Xbootclasspath option. A bare $VAR reference, an empty
+#       value and .codex/config.toml are not judged; the finding names the variable, not the value
+#       (ProjectConfigFacts.CodeLoadingMCPEnv). MCPCFG-007.
 #   repo_call_kwarg_matches: [ {callee, callee_contains, kwarg, value} ]
 #       Repo code (Python and TypeScript, outside test paths) has a call that passes one keyword
 #       or object property from a closed table with a judged value, and the call matches any

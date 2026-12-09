@@ -716,9 +716,10 @@ func shouldSkipDir(name string) bool {
 		// (.claude/ holds agents/skills/commands/settings; .claude-plugin/
 		// holds plugin.json / marketplace.json).
 		return false
-	case ".gemini", ".vscode", ".cursor", ".codex":
+	case ".gemini", ".vscode", ".cursor", ".codex", ".amazonq", ".continue":
 		// Other harnesses' project config (settings, hooks, MCP, env) that takes
 		// effect when the folder is opened — read by the agent_config rules.
+		// .amazonq holds Amazon Q Developer's mcp.json (MCPCFG-007).
 		return false
 	case ".husky":
 		// Git hook files (see isHuskyHookFile); read by the script-bypass rule.

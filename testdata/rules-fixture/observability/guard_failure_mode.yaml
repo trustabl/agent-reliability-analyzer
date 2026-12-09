@@ -1,0 +1,46 @@
+policy:
+  id: observability_guard_failure_mode
+  name: OpenLIT guards that let a call through when they fail
+  category: observability
+  description: >
+    Cross-SDK rule for openlit.init calls whose guard list holds a redact or warn guard and leaves
+    guard_fail_open on. It lists each SDK token in applies_to, like observability/quality.yaml.
+
+rules:
+  - id: OBS-017
+    title: OpenLIT redact or warn guard lets the call through when the guard errors
+    severity: medium
+    confidence: 0.4
+    applies_to:
+      - claude_sdk
+      - openai_agents
+      - langchain
+      - pydantic_ai
+      - vercel_ai
+      - crewai
+      - google_adk
+      - autogen
+      - mcp
+      - raw_llm_sdk
+    scope: repo
+    match:
+      repo_openlit_guard_fails_open: true
+    explanation: >
+      A call to openlit.init passes a guard whose action is "redact" or "warn" and leaves
+      guard_fail_open unset or True (guardFailOpen in the TypeScript SDK). The OpenLIT guardrails
+      documentation (docs PR #2084, merged 2026-12-04, commit 340f2391) states that
+      guard_fail_open "defaults to True" and that with True "a redact or warn guard that errors lets
+      the call through unchanged", while a deny guard that errors fails closed. The pipeline source
+      at that commit shows the same: an error in a non-deny guard is logged and the result is
+      treated as allow. A redact guard that errors therefore sends the original text to the model
+      and to the trace.
+      Limits of this check: it reads an openlit.init call in Python and TypeScript whose guards
+      argument is a list or array written in the call, and a guard whose action is a string literal.
+      A guard with no action argument is not judged, although the documentation gives some guards a
+      default action. A guards list or a guard_fail_open held in a variable, a splat or a spread is
+      not judged. Whether the guard can error on the data the app sends is not known, and a deployment
+      that accepts the pass-through is not distinguished. Files under test paths are not judged.
+    fix: >
+      Set guard_fail_open=False (guardFailOpen: false) so that a guard error is raised to the calling
+      code, or give the guard that must hold the action "deny", which fails closed. If the
+      pass-through is intended, record that decision next to the openlit.init call.

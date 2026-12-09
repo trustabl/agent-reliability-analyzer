@@ -1,0 +1,29 @@
+$schema: ../../../schema/mcp-agent.config.schema.json
+execution_engine: asyncio
+logger:
+  transports: [console]
+  http_headers:
+    Authorization: "Bearer q7w2e9r4t1y6u3i8"
+mcp:
+  servers:
+    slack:
+      transport: sse
+      url: https://slack.example.test/sse
+      headers:
+        Authorization: "Bearer a8f3k2m9q7x1v5b4"
+    github:
+      transport: streamable_http
+      url: https://github.example.test/mcp
+      headers:
+        Authorization: "Bearer ${GITHUB_TOKEN}"
+        Content-Type: application/json
+    notes:
+      transport: streamable_http
+      url: https://notes.example.test/mcp
+      headers:
+        X-API-Key: "<enter your key>"
+    fetch:
+      command: uvx
+      args: ["mcp-server-fetch"]
+      headers:
+        Authorization: "Bearer k9d82hf72nd8s0a1b3c4"

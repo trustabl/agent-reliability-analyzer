@@ -6,9 +6,9 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 54 (`rules.SupportedSchemaVersion`; 42 to 53 are merged from main, 54 is static batch 9). The rules fixture
-goes from 389 to 460 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules and the two static batch 9 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 54
+Rule schema 41 → 58 (`rules.SupportedSchemaVersion`; 42 to 57 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11, 58 is static batch 12). The rules fixture
+goes from 389 to 473 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules, AGCFG-024, the three static batch 11 rules and the six static batch 12 rules below). `ScanID` changes, as with every
+schema bump, because it folds the engine's supported schema version. Engines without schema 58
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 
@@ -26,8 +26,36 @@ upgraded.
   providers, loopback and private addresses (SafeDep post of 6 Dec 2026); it is a new predicate, because extending the AGCFG-014 predicate would make an older binary read it with the old meaning and skip nothing.
   **CSKILL-096** (medium, 0.4, `claude_skill/skill_charset.yaml`, `skill_file_charset_hazard`, `SkillDef.CharsetHazard` and `BundledFile.CharsetHazard`) flags a SKILL.md or bundled text file that is not valid
   UTF-8, or a line that names a non-UTF-8 charset with `errors` set to ignore or replace (arXiv 2612.10582). Rulebook docs: `docs/Policy/agent_server/{tls_retry,mcp_result_status}.md`, `mcp/update_tool_omission.md`,
-  `agent_config/{guidance_enforcement,client_endpoint_override}.md`, `claude_skill/skill_charset.md`. Schema 55 to 57 are held by static batch 10, AGCFG-024 and static batch 11; this branch was cut before they merged, so the
-  schema comment and the counts need a merge pass. Engines without schema 58 skip these rules with META-005.
+  `agent_config/{guidance_enforcement,client_endpoint_override}.md`, `claude_skill/skill_charset.md`. Schema 55 to 57 are static batch 10, AGCFG-024 and static batch 11, merged from main. Engines without schema 58 skip these rules with META-005.
+- **Okta rule 1: static credential on an outbound MCP or tool connection (rule schema 54 -> 56, one predicate; +1 rule).**
+  **AGCFG-024** (high, 0.75, `agent_config/mcp_credential_literal.yaml`, `repo_mcp_hardcoded_credential`,
+  `ProjectConfigFacts.HardcodedMCPCredential`, facts in `analysis/mcp_credential_literal.go`) flags a literal credential
+  header (Authorization, X-API-Key, api-key, X-Auth-Token, X-Access-Token, X-API-Token) on a remote server entry of an
+  MCP client config (the `.amazonq/` folder is now read), and in Python and TypeScript source a header dict or object
+  entry, a header assignment, `authorization_token`, and fastmcp `BearerAuth` / transport `auth` literals. Variable
+  references, environment and secret-manager reads and placeholders are silent; the value is never stored. 55 is static batch 10 (merged to `main`). Rulebook doc: `docs/Policy/agent_config/mcp_credential_literal.md`.
+  **YAML MCP client configs (2026-12-07, no schema change, stays 56):** the same rule now reads the YAML configs of five
+  frameworks, each in the shape its project documents: mcp-agent (`mcp_agent.config.yaml`, `mcp.servers.<name>`
+  `url`/`headers`), fast-agent (`fast-agent.yaml`, `url` or an http(s) `target`), Continue (`.continue/**/*.yaml`,
+  `mcpServers[]` `url`/`requestOptions.headers`; `.continue/` is now walked), LibreChat (`librechat.yaml`) and docker
+  cagent (`remote.url`/`remote.headers` of `type: mcp` toolsets and `mcps`). The mcp-agent and fast-agent secrets files
+  are read only when no in-tree `.gitignore` ignores them. Same header names, literal test, placeholders and
+  variable-reference skips; reuses `repo_mcp_hardcoded_credential` (`analysis/mcp_credential_yaml.go`). A binary built
+  before this change reads no YAML and reports only the JSON, TOML and source sites. The rule text no longer says config files under a test path
+  are not read: they are read, and the finding is tagged as a test-path finding.
+- **Static batch 10: code-loading env in MCP configs, credential headers on redirects (rule schema 54 → 55; +3 rules, two predicates).**
+  Repo scope: **MCPCFG-007** (high, 0.7, `agent_config/mcp_client_config.yaml`, `repo_mcp_config_env_loads_code`,
+  `ProjectConfigFacts.CodeLoadingMCPEnv`, `analysis/mcp_env_code.go`) flags a server entry in a JSON MCP client config whose env sets
+  LD_PRELOAD, DYLD_INSERT_LIBRARIES, PYTHONSTARTUP, BASH_ENV or PYTHONPATH to a value, NODE_OPTIONS with a loader option, or
+  JAVA_TOOL_OPTIONS with a Java agent option (AWS Security Bulletin 2026-206-AWS, CVE-2026-137931); it differs from AGCFG-004/006 (auto-enable
+  setting; workspace env files by key name) and from MCPCFG-002/003/004 (command, pin, credential scope). Values are read in memory and a hit names the
+  variable only. The directory walk now descends into `.amazonq/`, so `.amazonq/mcp.json` is read by the MCPCFG rules.
+  Tool scope: **MCP-226** (Python) and **MCP-227** (TypeScript) (high, 0.5, `mcp/credential_header_redirect.yaml`,
+  `tool_credential_header_follows_redirects`, `analysis/cred_header_redirect.go`, TypeScript fact `cred_header_redirect`) flag a requests, httpx, aiohttp or
+  fetch call that sends a credential in X-API-Key and similar headers to a host the code does not fix, with redirects on (AWS Security Bulletin 2026-204-AWS, CVE-2026-137930). Not built:
+  the docker/mcp-gateway rule (the current source defaults --verify-signatures to true and no advisory names --enable-all-servers, so a rule that reads config alone has no support), per-pack copies of MCP-226/227 for other SDKs, and the approval-by-tool-name rule (MCP-225: the advisory's own code classifies by name tokens with data tables, which no generic shape separates from the fixed version; closed in `~/trustabl-reports/static-closed-rows.md`). Engines without schema 55 skip these rules with META-005.
+
+- `bump-integrations` workflow, called by the release workflow after a final release. It checks the release archives against `checksums.txt`, then starts the `engine-bump` workflow in each integration that pins the analyzer (the GitHub Action, Forge action, AWS, Azure DevOps, VS Code and Cursor integrations, the Claude plugins, the AI SDK, Pydantic AI and code-execution packages, Forge's MCP server and the dashboard), so their pin-bump pull requests open the same day instead of at the next weekly run. Nothing merges by itself. The job is skipped until the `INTEGRATIONS_BUMP_TOKEN` secret exists.
 
 - Snap Store package `trustabl` (`snap/snapcraft.yaml`, `snap` job in the release workflow). It packs the checksum-verified release archive for linux amd64 and arm64; final releases go to `stable`, pre-releases to `edge`. The job is skipped until the `SNAPCRAFT_STORE_CREDENTIALS` secret exists. A snap install is detected by `trustabl update` and the automatic check, which print `sudo snap refresh trustabl` instead of replacing the read-only binary.
 
@@ -38,6 +66,17 @@ upgraded.
   the upgrade command instead. CI and integrations never update automatically. `TRUSTABL_NO_UPDATE=1` turns the check off.
   The "rules skipped" warning now points at `trustabl update`.
 
+- **Static batch 11: Host-header local gate, allowlist helper that skips a missing ID, OpenLIT guard that fails open (rule schema 54 → 57; +3 rules, three predicates).**
+  Repo scope, all read from `MCPCodeFact` kinds built in `analysis/static_batch11.go` (not gated on an MCP import; comments are syntax nodes; test paths are skipped).
+  **MCP-228** (high, 0.5, `mcp/host_header_gate.yaml`, `repo_http_host_only_local_gate`) flags a Starlette, FastAPI or Express function that reads the request Host and
+  tests it against the loopback names on an admin-like route, in a file that reads no peer address (GHSA-f8rf-rcrx-h6r9, CVE-2026-137189, Jupyter MCP Server: fires on 2.1.2, silent on 2.1.3 and
+  later). The peer test is made on the file because the fix moved the read into a helper the same function calls. **AGSRV-003** (medium, 0.5, `agent_server/allowlist_helper.yaml`,
+  `repo_allowlist_helper_skips_missing_id`) flags a function named like assert*Allow*, check*Allow* or is*Allowed* that returns without denying when an identifier is None, undefined or null before
+  a membership test on it (GHSA-5xhm-p3jx-2fmc, CVE-2026-137187, @zereight/mcp-gitlab: fires on 2.3.6, silent on 2.3.7). It sits in the `agent_server` pack, which loads on each scan, because the
+  affected repo registers no tool the engine discovers and the `mcp` pack would not load. **OBS-017** (medium, 0.4, `observability/guard_failure_mode.yaml`, `repo_openlit_guard_fails_open`)
+  flags an `openlit.init` call with a redact or warn guard and `guard_fail_open` (`guardFailOpen`) unset or True (OpenLIT docs PR #2084, commit 340f2391).
+  Not built: the process-argument credential rule (GHSA-mf4q-589h-8gwx: the affected code builds the script in one file and spawns in another, so a one-function check fires on neither version) and the two
+  version-check rows (AG2 SandboxShellTool, OpenLIT content leak); all three are recorded in `~/trustabl-reports/static-closed-rows.md`. Engines without schema 57 skip these rules with META-005.
 - **Static batch 9: unverified download-and-run in a skill and a parameter that selects the callable (rule schema 53 → 54; +2 rules, two predicates).**
   Skill scope: **CSKILL-095** (medium, 0.5, `claude_skill/skill_bundled_content.yaml`, `skill_download_exec_unverified`,
   `SkillDef.BodyDownloadExecUnverified` and `BundledFile.DownloadExecUnverified`, facts in `analysis/skills_content.go`) flags a shell

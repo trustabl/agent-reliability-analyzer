@@ -129,11 +129,22 @@ package rules
 // rejects a sink value it does not know, so the new sink has its own predicate and a binary below 54
 // skips the rules that use it with META-005.
 //
+// Schema 55 adds two predicates: repo_mcp_config_env_loads_code (repo scope, reads
+// ProjectConfigFacts.CodeLoadingMCPEnv) and tool_credential_header_follows_redirects (tool
+// scope). A binary below 55 skips the rules that use them with META-005.
+//
+// Schema 56 adds the repo_mcp_hardcoded_credential predicate (repo scope): a literal credential in a
+// request header or MCP client option, read from MCP client configs with a remote URL and from
+// Python and TypeScript source (AGCFG-024). A binary below 56 skips the rule with META-005.
+//
+// Schema 57 adds three predicates read from MCPCodeFact kinds: repo_http_host_only_local_gate,
+// repo_allowlist_helper_skips_missing_id and repo_openlit_guard_fails_open (static batch 11). A
+// binary below 57 skips the rules that use them with META-005.
+//
 // Schema 58 adds six predicates: tool_update_omission_unstated (tool scope),
 // skill_file_charset_hazard (skill scope), repo_agent_config_overrides_model_endpoint and
 // repo_guidance_prohibition_unenforced (repo scope, ProjectConfigFacts) and
 // repo_tls_verify_off_in_cert_handler and repo_mcp_result_error_dropped (repo scope, MCPCodeFact
-// kinds). Schema 55 (static batch 10), 56 (the Okta branch) and 57 (static batch 11) are held on
-// their own branches; this branch is cut from main, so whichever merges later may need renumbering.
+// kinds). Schemas 55 (static batch 10), 56 (AGCFG-024) and 57 (static batch 11) are merged from main.
 // A binary below 58 skips the rules that use them with META-005.
 const SupportedSchemaVersion = 58
