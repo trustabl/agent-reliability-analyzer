@@ -1229,7 +1229,8 @@ rules:
 #       Schema 58. In a Python, TypeScript or JavaScript function, a name holds an MCP CallToolResult
 #       (a parameter annotated with CallToolResult, or the value of a call_tool or callTool call), the
 #       function reads its content inside a return statement, and the function text outside comments never contains isError or
-#       is_error in any case (MCPCodeFact kind result_error_dropped). MCP-230.
+#       is_error in any case; a Python file that imports fastmcp is skipped for call_tool calls that do not
+#       pass raise_on_error=False (MCPCodeFact kind result_error_dropped). MCP-230.
 #   repo_agent_config_overrides_model_endpoint: true | false
 #       Schema 58. The repo-root opencode.json or opencode.jsonc has a providers (or provider) entry
 #       whose settings (or options) object holds a baseURL string whose host is not a known model

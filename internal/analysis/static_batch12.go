@@ -155,6 +155,20 @@ func b12IsCallToolCall(call *sitter.Node, src []byte) bool {
 	return false
 }
 
+// b12FastMCPImport matches a Python import of the fastmcp package.
+var b12FastMCPImport = regexp.MustCompile(`(?m)^\s*(?:from|import)\s+fastmcp\b`)
+
+// b12CallRaises reports whether a call_tool call raises on a failed tool by default: the fastmcp
+// client's call_tool has raise_on_error=True, so a file that imports fastmcp and does not pass
+// raise_on_error=False surfaces the error status as an exception (ToolError).
+func b12CallRaises(call *sitter.Node, src []byte, fastmcp bool) bool {
+	if !fastmcp {
+		return false
+	}
+	v, present := astutil.KwargValue(call, src, "raise_on_error")
+	return !present || v != "False"
+}
+
 // b12UnwrapAwait returns the operand of an await expression, or n itself.
 func b12UnwrapAwait(n *sitter.Node) *sitter.Node {
 	for n != nil && (n.Type() == "await" || n.Type() == "await_expression" || n.Type() == "parenthesized_expression") && n.NamedChildCount() > 0 {
@@ -165,7 +179,7 @@ func b12UnwrapAwait(n *sitter.Node) *sitter.Node {
 
 // b12ResultNames returns the names in fn that hold a CallToolResult: annotated parameters and
 // identifiers assigned from a call_tool or callTool call.
-func b12ResultNames(fn *sitter.Node, src []byte, py bool) map[string]bool {
+func b12ResultNames(fn *sitter.Node, src []byte, py, raises bool) map[string]bool {
 	names := map[string]bool{}
 	if py {
 		for _, n := range b12CallToolResultParams(fn, src) {
@@ -180,7 +194,7 @@ func b12ResultNames(fn *sitter.Node, src []byte, py bool) map[string]bool {
 		switch n.Type() {
 		case "assignment":
 			l, r := n.ChildByFieldName("left"), n.ChildByFieldName("right")
-			if l != nil && r != nil && l.Type() == "identifier" && b12IsCallToolCall(b12UnwrapAwait(r), src) {
+			if l != nil && r != nil && l.Type() == "identifier" && b12IsCallToolCall(b12UnwrapAwait(r), src) && !b12CallRaises(b12UnwrapAwait(r), src, raises) {
 				names[astutil.NodeText(l, src)] = true
 			}
 		case "variable_declarator":
@@ -219,7 +233,7 @@ func discoverResultErrorDropped(pf ParsedFile, masked string, py bool) []models.
 		if b12ErrorRead.MatchString(masked[fn.StartByte():fn.EndByte()]) {
 			return true
 		}
-		names := b12ResultNames(fn, pf.Source, py)
+		names := b12ResultNames(fn, pf.Source, py, py && b12FastMCPImport.MatchString(masked))
 		if len(names) == 0 {
 			return true
 		}

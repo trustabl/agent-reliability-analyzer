@@ -33,7 +33,9 @@ rules:
       function that prints or stores the content and does not return it is silent. A function
       that reads the flag in another function it calls is judged as a drop, and so is one that
       raises on a failed call through another route (for example a client option that raises on
-      error). The pack makes no claim about which upstream framework releases are affected. Files
+      error). A Python file that imports fastmcp and calls call_tool without raise_on_error=False is
+      silent for that call, because the fastmcp client raises ToolError on a failed tool by default.
+      The pack makes no claim about which upstream framework releases are affected. Files
       under test paths are not judged.
     fix: >
       Read isError (is_error in Python) on the result and carry it into the value the adapter

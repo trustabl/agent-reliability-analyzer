@@ -47,6 +47,7 @@ func TestBatch12_ResultErrorDropped(t *testing.T) {
 		{"call_tool then content", "c.py", "async def run(session, name, args):\n    result = await session.call_tool(name, args)\n    return result.content[0].text\n", k},
 	})
 	runFire(t, false, []codeCase{
+		{"fastmcp client with raise_on_error=False", "c.py", "from fastmcp import Client\n\nasync def run(url):\n    async with Client(url) as client:\n        result = await client.call_tool('x', {}, raise_on_error=False)\n    return result.content[0].text\n", k},
 		{"a comment naming is_error is not a read", "c.py", "async def run(s, n):\n    result = await s.call_tool(n, {})\n    # is_error is checked elsewhere\n    return result.content\n", k},
 	})
 	runFire(t, true, []codeCase{
@@ -57,6 +58,7 @@ func TestBatch12_ResultErrorDropped(t *testing.T) {
 		{"reads isError", "c.py", "def f(r: CallToolResult):\n    return r.isError, r.content\n", k},
 		{"returns result whole", "c.py", "async def run(session, name, args):\n    return await session.call_tool(name, args)\n", k},
 		{"a client that prints the content is not an adapter", "c.py", "async def run(session):\n    result = await session.call_tool('x', {})\n    print(result.content)\n", k},
+		{"fastmcp client raises by default", "c.py", "from fastmcp import Client\n\nasync def run(url):\n    async with Client(url) as client:\n        result = await client.call_tool('x', {})\n    return result.content[0].text\n", k},
 		{"not an MCP result", "c.py", "def f(r):\n    return r.content\n", k},
 		{"test path", "tests/test_c.py", "async def run(s, n):\n    result = await s.call_tool(n, {})\n    return result.content\n", k},
 	})
