@@ -1237,6 +1237,18 @@ rules:
 #       An MCP client config entry is started by npx, bunx, pnpm dlx, uvx, uv tool run or
 #       pipx run on a package that the modelcontextprotocol/servers README lists as
 #       archived, at any version (ProjectConfigFacts.DeprecatedMCPLaunch). MCPCFG-006.
+#   repo_mcp_hardcoded_credential: true | false
+#       A literal credential on an outbound MCP or tool connection (ProjectConfigFacts.
+#       HardcodedMCPCredential). Config: an MCP client config server entry with a url or httpUrl and a
+#       headers map (Codex: http_headers) holding Authorization, X-API-Key, api-key, X-Auth-Token,
+#       X-Access-Token or X-API-Token with a literal value. Source (Python and TypeScript, outside
+#       test paths): a dict or object entry with one of those names, or authorization_token, whose
+#       value is a string literal; headers["Authorization"] = "..." and headers.set("Authorization",
+#       "..."); and in a file that mentions fastmcp, the token of BearerAuth and the auth option of
+#       StreamableHttpTransport and SSETransport. A literal is at least 8 characters after an
+#       optional Bearer, Basic or Token scheme, with no whitespace, and is not a variable reference
+#       (${VAR}, $VAR, %VAR%, {{VAR}}, <VAR>, env:), a placeholder or a bare variable name. The value
+#       is never stored. One finding per site. AGCFG-024.
 #   repo_mcp_config_env_loads_code: true | false
 #       A server entry in a JSON MCP client config (.mcp.json, .cursor/mcp.json, .vscode/mcp.json,
 #       .amazonq/mcp.json, mcp.json, mcp_servers.json, claude_desktop_config.json, the mcpServers

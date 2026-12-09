@@ -132,4 +132,8 @@ package rules
 // Schema 55 adds two predicates: repo_mcp_config_env_loads_code (repo scope, reads
 // ProjectConfigFacts.CodeLoadingMCPEnv) and tool_credential_header_follows_redirects (tool
 // scope). A binary below 55 skips the rules that use them with META-005.
-const SupportedSchemaVersion = 55
+//
+// Schema 56 adds the repo_mcp_hardcoded_credential predicate (repo scope): a literal credential in a
+// request header or MCP client option, read from MCP client configs with a remote URL and from
+// Python and TypeScript source (AGCFG-024). A binary below 56 skips the rule with META-005.
+const SupportedSchemaVersion = 56

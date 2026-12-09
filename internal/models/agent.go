@@ -435,6 +435,11 @@ type ProjectConfigFacts struct {
 	// PlainHTTPMCPServer is a remote server URL (url or httpUrl) with the http
 	// scheme and a host that is not loopback. MCPCFG-005.
 	PlainHTTPMCPServer []ConfigHit `json:"plain_http_mcp_server,omitempty"`
+	// HardcodedMCPCredential is a literal credential on an outbound MCP or tool connection: a
+	// credential header with a literal value on a remote server entry of an MCP client config, or in
+	// Python and TypeScript source (a header dict entry, a header assignment, fastmcp bearer
+	// options). The value is never stored. AGCFG-024.
+	HardcodedMCPCredential []ConfigHit `json:"hardcoded_mcp_credential,omitempty"`
 	// CodexRiskyHooks is kept apart from RiskyHooks on purpose: Codex skips a
 	// project hook until the user reviews and trusts it, so AGCFG-005's "runs
 	// before trust" claim does not hold for it. AGCFG-008 reads this list.

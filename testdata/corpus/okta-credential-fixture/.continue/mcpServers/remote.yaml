@@ -1,0 +1,22 @@
+name: Remote MCP
+version: 0.0.1
+schema: v1
+mcpServers:
+  - name: Search
+    type: streamable-http
+    url: https://search.example.test/mcp
+    requestOptions:
+      headers:
+        Authorization: "Bearer w3e4r5t6y7u8i9o0"
+  - name: Docs
+    type: sse
+    url: https://docs.example.test/sse
+    requestOptions:
+      headers:
+        Authorization: Bearer ${{ secrets.DOCS_TOKEN }}
+  - name: Local
+    command: npx
+    args: ["-y", "some-mcp"]
+    requestOptions:
+      headers:
+        Authorization: "Bearer a1s2d3f4g5h6j7k8"

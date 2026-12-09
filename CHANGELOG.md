@@ -6,14 +6,30 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 55 (`rules.SupportedSchemaVersion`; 42 to 54 are merged from main, 55 is static batch 10). The rules fixture
-goes from 389 to 463 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 55
+Rule schema 41 → 56 (`rules.SupportedSchemaVersion`; 42 to 55 are merged from main, 55 is static batch 10, 56 is AGCFG-024). The rules fixture
+goes from 389 to 464 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules and AGCFG-024 below). `ScanID` changes, as with every
+schema bump, because it folds the engine's supported schema version. Engines without schema 56
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 
 ### Added
 
+- **Okta rule 1: static credential on an outbound MCP or tool connection (rule schema 54 -> 56, one predicate; +1 rule).**
+  **AGCFG-024** (high, 0.75, `agent_config/mcp_credential_literal.yaml`, `repo_mcp_hardcoded_credential`,
+  `ProjectConfigFacts.HardcodedMCPCredential`, facts in `analysis/mcp_credential_literal.go`) flags a literal credential
+  header (Authorization, X-API-Key, api-key, X-Auth-Token, X-Access-Token, X-API-Token) on a remote server entry of an
+  MCP client config (the `.amazonq/` folder is now read), and in Python and TypeScript source a header dict or object
+  entry, a header assignment, `authorization_token`, and fastmcp `BearerAuth` / transport `auth` literals. Variable
+  references, environment and secret-manager reads and placeholders are silent; the value is never stored. 55 is static batch 10 (merged to `main`). Rulebook doc: `docs/Policy/agent_config/mcp_credential_literal.md`.
+  **YAML MCP client configs (2026-12-07, no schema change, stays 56):** the same rule now reads the YAML configs of five
+  frameworks, each in the shape its project documents: mcp-agent (`mcp_agent.config.yaml`, `mcp.servers.<name>`
+  `url`/`headers`), fast-agent (`fast-agent.yaml`, `url` or an http(s) `target`), Continue (`.continue/**/*.yaml`,
+  `mcpServers[]` `url`/`requestOptions.headers`; `.continue/` is now walked), LibreChat (`librechat.yaml`) and docker
+  cagent (`remote.url`/`remote.headers` of `type: mcp` toolsets and `mcps`). The mcp-agent and fast-agent secrets files
+  are read only when no in-tree `.gitignore` ignores them. Same header names, literal test, placeholders and
+  variable-reference skips; reuses `repo_mcp_hardcoded_credential` (`analysis/mcp_credential_yaml.go`). A binary built
+  before this change reads no YAML and reports only the JSON, TOML and source sites. The rule text no longer says config files under a test path
+  are not read: they are read, and the finding is tagged as a test-path finding.
 - **Static batch 10: code-loading env in MCP configs, credential headers on redirects (rule schema 54 → 55; +3 rules, two predicates).**
   Repo scope: **MCPCFG-007** (high, 0.7, `agent_config/mcp_client_config.yaml`, `repo_mcp_config_env_loads_code`,
   `ProjectConfigFacts.CodeLoadingMCPEnv`, `analysis/mcp_env_code.go`) flags a server entry in a JSON MCP client config whose env sets

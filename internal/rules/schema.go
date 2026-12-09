@@ -224,6 +224,7 @@ type MatchExpr struct {
 	RepoSettingsAllowUnscopedGrant         *bool `yaml:"repo_settings_allow_unscoped_grant,omitempty"`
 	RepoClaudeSettingsLocalCommitted       *bool `yaml:"repo_claude_settings_local_committed,omitempty"`
 	RepoMCPConfigLaunchesDeprecatedPackage *bool `yaml:"repo_mcp_config_launches_deprecated_package,omitempty"`
+	RepoMCPHardcodedCredential             *bool `yaml:"repo_mcp_hardcoded_credential,omitempty"`
 	// RepoMCPConfigEnvLoadsCode: a JSON MCP client config server entry whose env sets a code-loading variable (MCPCFG-007).
 	RepoMCPConfigEnvLoadsCode *bool `yaml:"repo_mcp_config_env_loads_code,omitempty"`
 

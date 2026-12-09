@@ -1,0 +1,25 @@
+agents:
+  root:
+    model: openai/gpt-4o
+    toolsets:
+      - type: mcp
+        remote:
+          url: https://ha.example.test/api/mcp
+          transport_type: streamable
+          headers:
+            Authorization: "Bearer l2k3j4h5g6f7d8s9"
+      - type: mcp
+        remote:
+          url: https://ha2.example.test/mcp
+          headers:
+            Authorization: "Bearer ${env.HA_TOKEN}"
+      - type: fetch
+        allowed_domains: [docs.example.test]
+        headers:
+          Authorization: "Bearer t5r4e3w2q1y6u7i8"
+mcps:
+  github:
+    remote:
+      url: https://api.example.test/mcp
+      headers:
+        Authorization: "Bearer f8g7h6j5k4l3z2x1"

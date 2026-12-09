@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "ok": { "url": "https://mcp.example.test/c", "headers": { "Authorization": "Bearer ${input:token}" } }
+  }
+}

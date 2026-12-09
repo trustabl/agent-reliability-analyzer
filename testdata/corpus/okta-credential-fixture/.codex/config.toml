@@ -1,0 +1,7 @@
+[mcp_servers.remote]
+url = "https://mcp.example.test/codex"
+http_headers = { "X-API-Key" = "cx91ks83jd72hs61ab" }
+
+[mcp_servers.ok]
+url = "https://mcp.example.test/codex2"
+bearer_token_env_var = "MCP_TOKEN"

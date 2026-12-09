@@ -205,6 +205,9 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoMCPConfigUnscopedCredential != nil && (len(inv.ProjectConfig.UnscopedMCPCredential) > 0) != *e.RepoMCPConfigUnscopedCredential {
 		return false
 	}
+	if e.RepoMCPHardcodedCredential != nil && (len(inv.ProjectConfig.HardcodedMCPCredential) > 0) != *e.RepoMCPHardcodedCredential {
+		return false
+	}
 	if e.RepoMCPConfigRemotePlainHTTP != nil && (len(inv.ProjectConfig.PlainHTTPMCPServer) > 0) != *e.RepoMCPConfigRemotePlainHTTP {
 		return false
 	}
@@ -789,6 +792,7 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_mcp_config_launches_unpinned_package":        true,
 		"repo_mcp_config_unscoped_credential":              true,
 		"repo_mcp_config_remote_plain_http":                true,
+		"repo_mcp_hardcoded_credential":                    true,
 		"repo_codex_hook_runs_repo_command":                true,
 		"repo_agents_md_has_hidden_text":                   true,
 		"repo_harness_guidance_has_hidden_text":            true,
@@ -944,6 +948,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoMCPConfigLaunchesUnpinnedPackage != nil, "repo_mcp_config_launches_unpinned_package")
 	add(e.RepoMCPConfigUnscopedCredential != nil, "repo_mcp_config_unscoped_credential")
 	add(e.RepoMCPConfigRemotePlainHTTP != nil, "repo_mcp_config_remote_plain_http")
+	add(e.RepoMCPHardcodedCredential != nil, "repo_mcp_hardcoded_credential")
 	add(e.RepoCodexHookRunsRepoCommand != nil, "repo_codex_hook_runs_repo_command")
 	add(e.RepoAgentsMdHasHiddenText != nil, "repo_agents_md_has_hidden_text")
 	add(e.RepoHarnessGuidanceHasHiddenText != nil, "repo_harness_guidance_has_hidden_text")
