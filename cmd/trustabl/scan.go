@@ -586,7 +586,7 @@ func finishScan(result models.ScanResult, jobErr error, f scanFlags, log *logx.L
 	if result.RulesSchemaNewer || len(result.RulesSkipped) > 0 {
 		if result.RulesSchemaNewer {
 			fmt.Fprintf(os.Stderr,
-				"warning: the rules target schema version %d but this Trustabl build supports up to %d; %d rule(s) newer than this build were skipped. Upgrade Trustabl to evaluate them.\n",
+				"warning: the rules target schema version %d but this Trustabl build supports up to %d; %d rule(s) newer than this build were skipped. Run \"trustabl update\" to evaluate them.\n",
 				result.RulesSchemaVersion, rules.SupportedSchemaVersion, len(result.RulesSkipped))
 		} else {
 			fmt.Fprintf(os.Stderr,
@@ -678,6 +678,7 @@ func finishScan(result models.ScanResult, jobErr error, f scanFlags, log *logx.L
 	}
 
 	maybeStarPrompt(os.Stderr, f.format, starPromptInteractive(), starPromptMarkerPath())
+	maybeAutoUpdate(os.Stderr, starPromptInteractive())
 
 	code := scanExitCode
 	log.Verbosef("result: scan_id %s · overall %.0f%% · %d findings (%s) · exit %d",

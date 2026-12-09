@@ -1,6 +1,6 @@
 {
  "description": "Weekly Trustabl downloads, one record per Monday x product x channel. total is cumulative; change is the growth since the Monday before (null when the channel was counted for the first time). Downloads count installs, CI runs and file fetches, not unique users.",
- "updated": "2026-11-30",
+ "updated": "2026-12-07",
  "channels": {
   "github": "GitHub release-file downloads (weekly snapshot). Analyzer includes checksums.txt; rules includes statement.json downloads carried over from replaced files.",
   "npm": "npm registry downloads.",
@@ -874,6 +874,202 @@
    "channel": "npm",
    "total": 241,
    "change": null
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-dashboard",
+   "channel": "github",
+   "total": 0,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-network-access-probe",
+   "channel": "cursor-directory",
+   "total": 2,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-network-access-probe",
+   "channel": "github",
+   "total": 670,
+   "change": 166
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-network-access-probe",
+   "channel": "npm",
+   "total": 967,
+   "change": 321
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-network-access-probe",
+   "channel": "pypi",
+   "total": 730,
+   "change": 78
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "azure-devops-marketplace",
+   "total": 1,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "claude-directory",
+   "total": 372,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "claude-directory-apps",
+   "total": 342,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "cursor-directory",
+   "total": 52,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "docker-hub",
+   "total": 538,
+   "change": 54
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "ghcr",
+   "total": 3521,
+   "change": 378
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "github",
+   "total": 114783,
+   "change": 18902
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "npm",
+   "total": 944,
+   "change": 252
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "pypi",
+   "total": 1642,
+   "change": 520
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-analyzer",
+   "channel": "vscode-marketplace",
+   "total": 7,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-otel-labels",
+   "channel": "npm",
+   "total": 436,
+   "change": null
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-otel-labels",
+   "channel": "pypi",
+   "total": 1628,
+   "change": null
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-rules",
+   "channel": "github",
+   "total": 10750,
+   "change": 1686
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-skills",
+   "channel": "cursor-directory",
+   "total": 2,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-skills",
+   "channel": "github",
+   "total": 226,
+   "change": 68
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-skills",
+   "channel": "npm",
+   "total": 1069,
+   "change": 307
+  },
+  {
+   "week": "2026-12-07",
+   "product": "agent-reliability-skills",
+   "channel": "pypi",
+   "total": 1672,
+   "change": 555
+  },
+  {
+   "week": "2026-12-07",
+   "product": "code-execution-agent-network-access-probe",
+   "channel": "github",
+   "total": 1,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "code-execution-agent-network-access-probe",
+   "channel": "npm",
+   "total": 410,
+   "change": 38
+  },
+  {
+   "week": "2026-12-07",
+   "product": "code-execution-agent-reliability-analyzer",
+   "channel": "github",
+   "total": 1,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "code-execution-agent-reliability-analyzer",
+   "channel": "npm",
+   "total": 399,
+   "change": 36
+  },
+  {
+   "week": "2026-12-07",
+   "product": "code-execution-agent-reliability-skills",
+   "channel": "github",
+   "total": 1,
+   "change": 0
+  },
+  {
+   "week": "2026-12-07",
+   "product": "code-execution-agent-reliability-skills",
+   "channel": "npm",
+   "total": 273,
+   "change": 32
   }
  ]
 }

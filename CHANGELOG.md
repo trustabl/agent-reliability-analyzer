@@ -25,6 +25,18 @@ upgraded.
   `tool_credential_header_follows_redirects`, `analysis/cred_header_redirect.go`, TypeScript fact `cred_header_redirect`) flag a requests, httpx, aiohttp or
   fetch call that sends a credential in X-API-Key and similar headers to a host the code does not fix, with redirects on (AWS Security Bulletin 2026-204-AWS, CVE-2026-137930). Not built:
   the docker/mcp-gateway rule (the current source defaults --verify-signatures to true and no advisory names --enable-all-servers, so a rule that reads config alone has no support), per-pack copies of MCP-226/227 for other SDKs, and the approval-by-tool-name rule (MCP-225: the advisory's own code classifies by name tokens with data tables, which no generic shape separates from the fixed version; closed in `~/trustabl-reports/static-closed-rows.md`). Engines without schema 55 skip these rules with META-005.
+
+- `bump-integrations` workflow, called by the release workflow after a final release. It checks the release archives against `checksums.txt`, then starts the `engine-bump` workflow in each integration that pins the analyzer (the GitHub Action, Forge action, AWS, Azure DevOps, VS Code and Cursor integrations, the Claude plugins, the AI SDK, Pydantic AI and code-execution packages, Forge's MCP server and the dashboard), so their pin-bump pull requests open the same day instead of at the next weekly run. Nothing merges by itself. The job is skipped until the `INTEGRATIONS_BUMP_TOKEN` secret exists.
+
+- Snap Store package `trustabl` (`snap/snapcraft.yaml`, `snap` job in the release workflow). It packs the checksum-verified release archive for linux amd64 and arm64; final releases go to `stable`, pre-releases to `edge`. The job is skipped until the `SNAPCRAFT_STORE_CREDENTIALS` secret exists. A snap install is detected by `trustabl update` and the automatic check, which print `sudo snap refresh trustabl` instead of replacing the read-only binary.
+
+- **`trustabl update` and a once-a-day automatic update check.** `trustabl update` replaces a directly downloaded
+  binary with the latest release after verifying it against `checksums.txt` (`--check` only reports). Interactive scans
+  (both stdout and stderr a terminal, no CI detected) run the check at most once a day (`~/.config/trustabl/update-check.json`)
+  and print one line on stderr. Homebrew, Scoop, npm, Docker and plugin-pinned binaries are never replaced; the line gives
+  the upgrade command instead. CI and integrations never update automatically. `TRUSTABL_NO_UPDATE=1` turns the check off.
+  The "rules skipped" warning now points at `trustabl update`.
+
 - **Static batch 9: unverified download-and-run in a skill and a parameter that selects the callable (rule schema 53 → 54; +2 rules, two predicates).**
   Skill scope: **CSKILL-095** (medium, 0.5, `claude_skill/skill_bundled_content.yaml`, `skill_download_exec_unverified`,
   `SkillDef.BodyDownloadExecUnverified` and `BundledFile.DownloadExecUnverified`, facts in `analysis/skills_content.go`) flags a shell
