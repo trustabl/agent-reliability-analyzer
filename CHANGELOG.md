@@ -14,6 +14,8 @@ upgraded.
 
 ### Added
 
+- `bump-integrations` workflow, called by the release workflow after a final release. It checks the release archives against `checksums.txt`, then starts the `engine-bump` workflow in each integration that pins the analyzer (the GitHub Action, Forge action, AWS, Azure DevOps, VS Code and Cursor integrations, the Claude plugins, the AI SDK, Pydantic AI and code-execution packages, Forge's MCP server and the dashboard), so their pin-bump pull requests open the same day instead of at the next weekly run. Nothing merges by itself. The job is skipped until the `INTEGRATIONS_BUMP_TOKEN` secret exists.
+
 - Snap Store package `trustabl` (`snap/snapcraft.yaml`, `snap` job in the release workflow). It packs the checksum-verified release archive for linux amd64 and arm64; final releases go to `stable`, pre-releases to `edge`. The job is skipped until the `SNAPCRAFT_STORE_CREDENTIALS` secret exists. A snap install is detected by `trustabl update` and the automatic check, which print `sudo snap refresh trustabl` instead of replacing the read-only binary.
 
 - **`trustabl update` and a once-a-day automatic update check.** `trustabl update` replaces a directly downloaded
