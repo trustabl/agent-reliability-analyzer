@@ -828,6 +828,9 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_mcp_server_shares_transport":                 true,
 		"repo_mcp_server_dns_rebinding_disabled":           true,
 		"repo_mcp_server_installs_package_from_input":      true,
+		"repo_http_host_only_local_gate":                   true,
+		"repo_allowlist_helper_skips_missing_id":           true,
+		"repo_openlit_guard_fails_open":                    true,
 		"repo_call_kwarg_matches":                          true,
 		"repo_source_reaches_sink":                         true,
 	},
@@ -984,6 +987,9 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoMCPServerSharesTransport != nil, "repo_mcp_server_shares_transport")
 	add(e.RepoMCPServerDNSRebindingDisabled != nil, "repo_mcp_server_dns_rebinding_disabled")
 	add(e.RepoMCPServerInstallsPackageFromInput != nil, "repo_mcp_server_installs_package_from_input")
+	add(e.RepoHTTPHostOnlyLocalGate != nil, "repo_http_host_only_local_gate")
+	add(e.RepoAllowlistHelperSkipsMissingID != nil, "repo_allowlist_helper_skips_missing_id")
+	add(e.RepoOpenlitGuardFailsOpen != nil, "repo_openlit_guard_fails_open")
 	add(len(e.RepoCallKwargMatches) > 0, "repo_call_kwarg_matches")
 	add(e.RepoSourceReachesSink != nil, "repo_source_reaches_sink")
 	add(e.RepoHasObservability != nil, "repo_has_observability")

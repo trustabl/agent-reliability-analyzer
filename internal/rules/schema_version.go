@@ -136,4 +136,8 @@ package rules
 // Schema 56 adds the repo_mcp_hardcoded_credential predicate (repo scope): a literal credential in a
 // request header or MCP client option, read from MCP client configs with a remote URL and from
 // Python and TypeScript source (AGCFG-024). A binary below 56 skips the rule with META-005.
-const SupportedSchemaVersion = 56
+//
+// Schema 57 adds three predicates read from MCPCodeFact kinds: repo_http_host_only_local_gate,
+// repo_allowlist_helper_skips_missing_id and repo_openlit_guard_fails_open (static batch 11). A
+// binary below 57 skips the rules that use them with META-005.
+const SupportedSchemaVersion = 57
