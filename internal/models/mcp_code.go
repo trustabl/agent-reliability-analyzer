@@ -23,6 +23,12 @@ const (
 	// MCPCodePkgInstallSpec is an npm or pnpm install whose specifier is built from a value, with
 	// no validation in the file (MCP-210).
 	MCPCodePkgInstallSpec MCPCodeKind = "pkg_install_spec"
+	// MCPCodeTLSVerifyOffInCertHandler is a Python except clause that names a certificate failure
+	// and turns TLS verification off inside the clause (AGSRV-004).
+	MCPCodeTLSVerifyOffInCertHandler MCPCodeKind = "tls_verify_off_in_cert_handler"
+	// MCPCodeResultErrorDropped is a function that reads the content of an MCP CallToolResult and
+	// never names isError or is_error (MCP-230).
+	MCPCodeResultErrorDropped MCPCodeKind = "result_error_dropped"
 )
 
 // MCPCodeFact is one site in MCP server or client source code that matches an MCPCodeKind. Only

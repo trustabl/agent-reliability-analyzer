@@ -246,6 +246,14 @@ type MatchExpr struct {
 	RepoMCPServerDNSRebindingDisabled     *bool `yaml:"repo_mcp_server_dns_rebinding_disabled,omitempty"`
 	RepoMCPServerInstallsPackageFromInput *bool `yaml:"repo_mcp_server_installs_package_from_input,omitempty"`
 
+	// Static batch 12 (schema 58). The first two read the MCPCodeFact kind of the same meaning.
+	RepoTLSVerifyOffInCertHandler         *bool `yaml:"repo_tls_verify_off_in_cert_handler,omitempty"`
+	RepoMCPResultErrorDropped             *bool `yaml:"repo_mcp_result_error_dropped,omitempty"`
+	RepoAgentConfigOverridesModelEndpoint *bool `yaml:"repo_agent_config_overrides_model_endpoint,omitempty"`
+	RepoGuidanceProhibitionUnenforced     *bool `yaml:"repo_guidance_prohibition_unenforced,omitempty"`
+	SkillFileCharsetHazard                *bool `yaml:"skill_file_charset_hazard,omitempty"`
+	ToolUpdateOmissionUnstated            *bool `yaml:"tool_update_omission_unstated,omitempty"`
+
 	// Observability predicates. repo_has_observability is ALSO valid at agent
 	// scope (the first dual-scope predicate in the catalog) — see EvaluateAgent.
 	RepoHasObservability             *bool    `yaml:"repo_has_observability,omitempty"`

@@ -287,8 +287,11 @@ type SkillDef struct {
 	BundledFiles               []BundledFile `json:"bundled_files,omitempty"`
 	BodyUnpinnedInstall        bool          `json:"body_unpinned_install,omitempty"`
 	BodyDownloadExecUnverified bool          `json:"body_download_exec_unverified,omitempty"`
-	Body                       string        `json:"-"` // raw SKILL.md body text; in-memory only, never serialized
-	Location                                 // file_path = SKILL.md path
+	// CharsetHazard is set when SKILL.md is not valid UTF-8 or names a non-UTF-8 charset with a lossy
+	// error policy (CSKILL-096).
+	CharsetHazard bool   `json:"charset_hazard,omitempty"`
+	Body          string `json:"-"` // raw SKILL.md body text; in-memory only, never serialized
+	Location             // file_path = SKILL.md path
 }
 
 // BundledFile is one non-SKILL.md file shipped in a skill's directory tree. Kind
@@ -323,6 +326,9 @@ type BundledFile struct {
 	// or signature check between (CSKILL-095).
 	DownloadExecUnverified bool   `json:"download_exec_unverified,omitempty"`
 	Opaque                 string `json:"opaque,omitempty"`
+	// CharsetHazard is set for a text file outside test paths that is not valid UTF-8 or names a
+	// non-UTF-8 charset with a lossy error policy (CSKILL-096).
+	CharsetHazard bool `json:"charset_hazard,omitempty"`
 	// PrintsSecret is set for a Python script (outside test paths) in which a secret-named
 	// environment value reaches print or a stdout write inside one function or the module body
 	// (CSKILL-094); PrintsSecretLine is the 1-indexed line of that call.
@@ -473,6 +479,14 @@ type ProjectConfigFacts struct {
 	// loopback address. The host is reduced to that class inside
 	// modelEndpointClass and never stored. AGCFG-014 reads this list.
 	ModelEndpointOverride []ConfigHit `json:"model_endpoint_override,omitempty"`
+	// ClientEndpointOverride is a baseURL in a provider entry of the repo-root opencode.json or
+	// opencode.jsonc whose host is outside the pack's known model providers and local addresses. The
+	// host is reduced to that class inside clientEndpointClass and never stored. AGCFG-025 reads it.
+	ClientEndpointOverride []ConfigHit `json:"client_endpoint_override,omitempty"`
+	// GuidanceUnenforced is a sentence of CLAUDE.md or AGENTS.md that forbids an action from a fixed
+	// list when no deny or ask rule and no PreToolUse hook in the committed Claude Code settings covers
+	// it. AGCFG-026 reads it.
+	GuidanceUnenforced []ConfigHit `json:"guidance_unenforced,omitempty"`
 	// ScriptAgentBypass is a package.json lifecycle script, a .husky hook line or a
 	// JS/TS process-spawn call that starts claude, gemini, codex, aider or "q chat"
 	// with a flag its vendor documents as turning off approvals or the sandbox. The

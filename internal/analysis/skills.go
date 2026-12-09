@@ -79,6 +79,7 @@ func DiscoverSkills(manifest models.ScanManifest) []models.SkillDef {
 			BundledFiles:               bundledFiles(manifest.RepoRoot, p),
 			BodyUnpinnedInstall:        bodyUnpinnedInstall(string(body)),
 			BodyDownloadExecUnverified: bodyDownloadExecUnverified(string(body)),
+			CharsetHazard:              charsetHazard(raw, false),
 			Body:                       string(body),
 			Location:                   models.Location{FilePath: p, Line: startLine, EndLine: endLine},
 		})
@@ -324,6 +325,9 @@ func bundledFiles(repoRoot, skillPath string) []models.BundledFile {
 				if content, rerr := readCapped(abs, maxBundledScriptScanBytes); rerr == nil {
 					// A committed secret literal counts even inside a comment, so scan raw.
 					bf.HasHardcodedSecret = bundledSecretLiteralRe.Match(content)
+					if !isTest {
+						bf.CharsetHazard = bundledCharsetHazard(d.Name(), content)
+					}
 					if bf.Kind == "script" {
 						// Egress / secret-read describe executed behavior, so strip `#`
 						// line comments first: `# never curl secrets` is not a real call.

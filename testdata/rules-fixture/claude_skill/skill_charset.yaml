@@ -1,0 +1,39 @@
+policy:
+  id: claude_skill_charset
+  name: Skill file not valid UTF-8 or read with a lossy decode
+  category: claude_skill
+  description: >
+    Skill-scoped rule for a skill whose SKILL.md or bundled text file is not valid UTF-8, or whose
+    text tells the agent to read a file in another charset and to drop or replace what it cannot
+    decode.
+
+rules:
+  - id: CSKILL-096
+    title: Skill file is not valid UTF-8 or tells the agent to decode with a lossy policy
+    severity: medium
+    confidence: 0.4
+    applies_to:
+      - claude_skill
+    scope: skill
+    match:
+      skill_file_charset_hazard: true
+    explanation: >
+      SKILL.md or a bundled text file outside test paths is not valid UTF-8, or a line of it names a
+      charset other than UTF-8 (gbk, gb2312, big5, shift_jis, utf-16 and similar) together with an
+      errors policy of ignore or replace. The arXiv paper "What You Scan Is Not What You Consume:
+      Charset-Induced Smuggling in LLM Application Pipelines" (2612.10582, submitted 7 Dec 2026)
+      builds its example from a skill whose SKILL.md "instructs the agent to decode the payload as
+      GBK with the ignore error-handling option", while skill scanners "process textual files
+      exclusively as UTF-8". The scanner and the agent then read different text from the same
+      bytes.
+      Limits of this check: a file with a NUL byte in its first 8 KiB, a file with a binary
+      extension and a file under a test path are not read. A SKILL.md whose front matter does not
+      parse is not discovered as a skill and is not judged. UTF-16 text with a byte order mark and
+      ASCII content is valid UTF-8 and is not flagged by the first test. A file saved by accident
+      in Latin-1 or another legacy charset is flagged and cannot be told from a planted one. The
+      charset names and the two error policies are the pack's own choice. A decode that uses
+      the strict policy, or a charset other than those listed, is silent.
+    fix: >
+      Save the file as UTF-8. Remove any instruction to read a file with another charset, and where a
+      script must read a legacy file, decode it with the strict error policy so a malformed byte
+      raises instead of being dropped.

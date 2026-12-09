@@ -14,6 +14,21 @@ upgraded.
 
 ### Added
 
+- **Static batch 12: TLS retry, tool-result error status, update-tool omission, guidance with no control, skill charset, OpenCode endpoint (rule schema 57 → 58; +6 rules, six predicates).**
+  **AGSRV-004** (high, 0.6, `agent_server/tls_retry.yaml`, `repo_tls_verify_off_in_cert_handler`) flags a Python except clause that names a certificate failure and turns TLS verification off inside it
+  (GHSA-mxwj-93g9-cc5r, nanobot-ai, no CVE ID on the advisory page: fires on `v0.4.0`, silent on `v0.4.1`). **MCP-230** (medium, 0.4, `agent_server/mcp_result_status.yaml`, `repo_mcp_result_error_dropped`)
+  flags a function that returns the content of an MCP `CallToolResult` and never names `isError` or `is_error` (arXiv 2612.10809); it sits in the `agent_server` pack because the `mcp` pack loads only when a
+  tool is discovered. Both read `MCPCodeFact` kinds from `analysis/static_batch12.go`. **MCP-229** (medium, 0.4, `mcp/update_tool_omission.yaml`, tool scope, `tool_update_omission_unstated`, Python) flags
+  an `update_`, `patch_` or `set_` tool with two or more optional parameters and no word that states what an omitted or null field does (arXiv 2611.41768). **AGCFG-026** (medium, 0.4,
+  `agent_config/guidance_enforcement.yaml`, `repo_guidance_prohibition_unenforced`, `ProjectConfigFacts.GuidanceUnenforced`) flags a CLAUDE.md or AGENTS.md sentence that forbids one of five actions
+  with no deny or ask rule and no PreToolUse hook in the committed Claude Code settings (arXiv 2612.09551). **AGCFG-025** (medium, 0.4, `agent_config/client_endpoint_override.yaml`,
+  `repo_agent_config_overrides_model_endpoint`, `ProjectConfigFacts.ClientEndpointOverride`) flags a `baseURL` in the repo-root `opencode.json` or `opencode.jsonc` on a host outside a short list of model
+  providers, loopback and private addresses (SafeDep post of 6 Dec 2026); it is a new predicate, because extending the AGCFG-014 predicate would make an older binary read it with the old meaning and skip nothing.
+  **CSKILL-096** (medium, 0.4, `claude_skill/skill_charset.yaml`, `skill_file_charset_hazard`, `SkillDef.CharsetHazard` and `BundledFile.CharsetHazard`) flags a SKILL.md or bundled text file that is not valid
+  UTF-8, or a line that names a non-UTF-8 charset with `errors` set to ignore or replace (arXiv 2612.10582). Rulebook docs: `docs/Policy/agent_server/{tls_retry,mcp_result_status}.md`, `mcp/update_tool_omission.md`,
+  `agent_config/{guidance_enforcement,client_endpoint_override}.md`, `claude_skill/skill_charset.md`. Schema 55 to 57 are held by static batch 10, AGCFG-024 and static batch 11; this branch was cut before they merged, so the
+  schema comment and the counts need a merge pass. Engines without schema 58 skip these rules with META-005.
+
 - Snap Store package `trustabl` (`snap/snapcraft.yaml`, `snap` job in the release workflow). It packs the checksum-verified release archive for linux amd64 and arm64; final releases go to `stable`, pre-releases to `edge`. The job is skipped until the `SNAPCRAFT_STORE_CREDENTIALS` secret exists. A snap install is detected by `trustabl update` and the automatic check, which print `sudo snap refresh trustabl` instead of replacing the read-only binary.
 
 - **`trustabl update` and a once-a-day automatic update check.** `trustabl update` replaces a directly downloaded

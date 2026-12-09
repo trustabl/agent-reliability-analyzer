@@ -724,6 +724,11 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `handler_param` to the `resume` keyword of `ClaudeAgentOptions`. `SkillScriptPrintsSecret` runs the pass over a Python
   skill script (module-level assignments visible inside functions) and stamps `BundledFile.PrintsSecret`. Predicates:
   `tool_flow_reaches_sink`, `repo_source_reaches_sink`, `skill_bundled_script_prints_secret`.
+- **Static batch 12 facts (schema 58).** `analysis/static_batch12.go` adds two `MCPCodeFact` kinds, `tls_verify_off_in_cert_handler` (an except clause that names a certificate failure and turns verification off, read from
+  the syntax tree outside strings and comments) and `result_error_dropped` (a function that returns the content of a `CallToolResult` and never names `isError`); `analysis/static_batch12_config.go` fills
+  `ProjectConfigFacts.ClientEndpointOverride` (repo-root `opencode.json`/`opencode.jsonc`, host reduced to a class) and `GuidanceUnenforced` (CLAUDE.md and AGENTS.md sentences against the committed Claude Code
+  deny, ask and PreToolUse facts); `analysis/static_batch12_skills.go` sets `SkillDef.CharsetHazard` and `BundledFile.CharsetHazard`. `rules/predicates_batch12.go` holds the tool-scope
+  `tool_update_omission_unstated` and the skill-scope `skill_file_charset_hazard`.
 - **Static batch 9 facts (schema 54).** `skill_download_exec_unverified` reads `SkillDef.BodyDownloadExecUnverified` and
   `BundledFile.DownloadExecUnverified` (`analysis/skills_content.go`): statements are split at `&&`, `||`, `;` and pipes, a download
   statement records the file name it writes, a later statement that installs or runs that name sets the fact, and a hash or signature

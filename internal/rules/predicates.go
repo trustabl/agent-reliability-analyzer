@@ -2272,6 +2272,8 @@ func mcpCodePredicates(e MatchExpr) []mcpCodePredicate {
 		{e.RepoMCPServerSharesTransport, models.MCPCodeSharedTransport},
 		{e.RepoMCPServerDNSRebindingDisabled, models.MCPCodeDNSRebindingOff},
 		{e.RepoMCPServerInstallsPackageFromInput, models.MCPCodePkgInstallSpec},
+		{e.RepoTLSVerifyOffInCertHandler, models.MCPCodeTLSVerifyOffInCertHandler},
+		{e.RepoMCPResultErrorDropped, models.MCPCodeResultErrorDropped},
 	}
 }
 

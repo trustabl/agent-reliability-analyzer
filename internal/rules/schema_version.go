@@ -128,4 +128,12 @@ package rules
 // gained in static batch 9. tool_source_reaches_sink keeps its closed sink set: a build below 54
 // rejects a sink value it does not know, so the new sink has its own predicate and a binary below 54
 // skips the rules that use it with META-005.
-const SupportedSchemaVersion = 54
+//
+// Schema 58 adds six predicates: tool_update_omission_unstated (tool scope),
+// skill_file_charset_hazard (skill scope), repo_agent_config_overrides_model_endpoint and
+// repo_guidance_prohibition_unenforced (repo scope, ProjectConfigFacts) and
+// repo_tls_verify_off_in_cert_handler and repo_mcp_result_error_dropped (repo scope, MCPCodeFact
+// kinds). Schema 55 (static batch 10), 56 (the Okta branch) and 57 (static batch 11) are held on
+// their own branches; this branch is cut from main, so whichever merges later may need renumbering.
+// A binary below 58 skips the rules that use them with META-005.
+const SupportedSchemaVersion = 58
