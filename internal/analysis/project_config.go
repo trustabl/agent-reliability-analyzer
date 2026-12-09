@@ -131,6 +131,7 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.PlainHTTPMCPServer = sortHits(f.PlainHTTPMCPServer)
 	f.DeprecatedMCPLaunch = sortHits(f.DeprecatedMCPLaunch)
 	f.HardcodedMCPCredential = sortHits(f.HardcodedMCPCredential)
+	f.CodeLoadingMCPEnv = sortHits(f.CodeLoadingMCPEnv)
 	f.UnscopedAllow = sortHits(f.UnscopedAllow)
 	f.LocalSettingsCommitted = sortHits(f.LocalSettingsCommitted)
 	f.CodexRiskyHooks = sortHits(f.CodexRiskyHooks)
@@ -486,7 +487,7 @@ func classifyMCPLaunch(s mcpServer) string {
 
 // mcpFileHits are the hits of one config file, one list per MCP rule.
 type mcpFileHits struct {
-	local, unpinned, scope, plainHTTP, deprecated, credLit []models.ConfigHit
+	local, unpinned, scope, plainHTTP, deprecated, codeEnv, credLit []models.ConfigHit
 }
 
 // mcpHits classifies one server entry. A repo-controlled launch (MCPCFG-002)
@@ -513,6 +514,9 @@ func mcpHits(s mcpServer, path string, line int, name string) mcpFileHits {
 	if why := classifyMCPDeprecated(s); why != "" {
 		add(&h.deprecated, why)
 	}
+	for _, why := range classifyMCPEnvCode(s) {
+		add(&h.codeEnv, why)
+	}
 	for _, why := range classifyMCPHeaders(s) {
 		add(&h.credLit, why)
 	}
@@ -526,6 +530,7 @@ func (h *mcpFileHits) merge(o mcpFileHits) {
 	h.plainHTTP = append(h.plainHTTP, o.plainHTTP...)
 	h.deprecated = append(h.deprecated, o.deprecated...)
 	h.credLit = append(h.credLit, o.credLit...)
+	h.codeEnv = append(h.codeEnv, o.codeEnv...)
 }
 
 func addMCPHits(f *models.ProjectConfigFacts, h mcpFileHits) {
@@ -535,6 +540,7 @@ func addMCPHits(f *models.ProjectConfigFacts, h mcpFileHits) {
 	f.PlainHTTPMCPServer = append(f.PlainHTTPMCPServer, h.plainHTTP...)
 	f.DeprecatedMCPLaunch = append(f.DeprecatedMCPLaunch, h.deprecated...)
 	f.HardcodedMCPCredential = append(f.HardcodedMCPCredential, h.credLit...)
+	f.CodeLoadingMCPEnv = append(f.CodeLoadingMCPEnv, h.codeEnv...)
 }
 
 func jsonMCPHits(path string, raw []byte) mcpFileHits {
@@ -565,6 +571,7 @@ func codexMCPHits(path string, raw []byte) mcpFileHits {
 	for name, s := range doc.McpServers {
 		out.merge(mcpHits(s, path, lineOfText(raw, "mcp_servers."+name), name))
 	}
+	out.codeEnv = nil // MCPCFG-007 reads the JSON client configs only
 	return out
 }
 

@@ -199,6 +199,16 @@ rules:
 #                           with no signal/timeout/abortSignal option — an unbounded
 #                           HTTP call that can hang the agent's run loop. Python
 #                           tools use call_without_kwarg with `timeout` instead.
+#   tool_credential_header_follows_redirects: true | false
+#                           The tool handler sends a credential in a header named x-api-key, api-key,
+#                           apikey, x-auth-token, x-access-token or x-api-token (case-insensitive, _ read
+#                           as -) on an HTTP call whose URL does not name a fixed host, with redirects on:
+#                           requests and aiohttp with allow_redirects absent or True (requests.head is
+#                           skipped), httpx with follow_redirects=True on the call or its same-function
+#                           client, fetch with no redirect option or "follow" (TypeScript fact
+#                           cred_header_redirect). The header is read in a dict or object literal, a
+#                           variable of the function that holds or is assigned the key, or a client
+#                           constructor. MCP-226 (Python) and MCP-227 (TypeScript).
 #   always:                 sentinel — `false` matches nothing; `true` is a no-op
 #                           (an empty match{} is already vacuously true)
 #
@@ -1239,6 +1249,15 @@ rules:
 #       optional Bearer, Basic or Token scheme, with no whitespace, and is not a variable reference
 #       (${VAR}, $VAR, %VAR%, {{VAR}}, <VAR>, env:), a placeholder or a bare variable name. The value
 #       is never stored. One finding per site. AGCFG-024.
+#   repo_mcp_config_env_loads_code: true | false
+#       A server entry in a JSON MCP client config (.mcp.json, .cursor/mcp.json, .vscode/mcp.json,
+#       .amazonq/mcp.json, mcp.json, mcp_servers.json, claude_desktop_config.json, the mcpServers
+#       block of .gemini/settings.json) has an env map that sets LD_PRELOAD, DYLD_INSERT_LIBRARIES,
+#       PYTHONSTARTUP, BASH_ENV or PYTHONPATH to a non-empty value, NODE_OPTIONS with a --require,
+#       -r, --import, --loader or --experimental-loader option, or JAVA_TOOL_OPTIONS with a
+#       -javaagent, -agentlib, -agentpath or -Xbootclasspath option. A bare $VAR reference, an empty
+#       value and .codex/config.toml are not judged; the finding names the variable, not the value
+#       (ProjectConfigFacts.CodeLoadingMCPEnv). MCPCFG-007.
 #   repo_call_kwarg_matches: [ {callee, callee_contains, kwarg, value} ]
 #       Repo code (Python and TypeScript, outside test paths) has a call that passes one keyword
 #       or object property from a closed table with a judged value, and the call matches any

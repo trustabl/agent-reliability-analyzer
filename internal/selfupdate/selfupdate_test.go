@@ -44,6 +44,7 @@ func TestDetectMethod(t *testing.T) {
 		`C:\Users\a\scoop\apps\trustabl\current\trustabl.exe`:        Scoop,
 		"/repo/node_modules/@trustabl/x/bin/trustabl":                NPM,
 		"/home/a/.claude/plugins/data/trustabl/bin/trustabl":         Integration,
+		"/snap/trustabl/42/bin/trustabl":                             Snap,
 		"/usr/local/bin/trustabl":                                    Direct,
 		`C:\Tools\trustabl.exe`:                                      Direct,
 	}

@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "memory": {
+      "command": "npx",
+      "args": ["-y", "docs-mcp@1.2.3"],
+      "env": { "NODE_OPTIONS": "--max-old-space-size=4096", "LOG_LEVEL": "debug" }
+    },
+    "passthrough": {
+      "command": "npx",
+      "args": ["-y", "search-mcp@2.0.0"],
+      "env": { "LD_PRELOAD": "${LD_PRELOAD}", "PYTHONPATH": "" }
+    },
+    "heap": {
+      "command": "java",
+      "args": ["-jar", "tools/jvm-mcp.jar"],
+      "env": { "JAVA_TOOL_OPTIONS": "-Xmx512m" }
+    }
+  }
+}

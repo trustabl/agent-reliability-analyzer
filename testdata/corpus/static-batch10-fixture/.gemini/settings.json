@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "files": {
+      "command": "npx",
+      "args": ["-y", "files-mcp@3.1.0"],
+      "env": { "BASH_ENV": "./scripts/env.sh" }
+    }
+  }
+}

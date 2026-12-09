@@ -719,6 +719,7 @@ func shouldSkipDir(name string) bool {
 	case ".gemini", ".vscode", ".cursor", ".codex", ".amazonq", ".continue":
 		// Other harnesses' project config (settings, hooks, MCP, env) that takes
 		// effect when the folder is opened — read by the agent_config rules.
+		// .amazonq holds Amazon Q Developer's mcp.json (MCPCFG-007).
 		return false
 	case ".husky":
 		// Git hook files (see isHuskyHookFile); read by the script-bypass rule.
