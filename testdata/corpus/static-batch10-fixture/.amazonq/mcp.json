@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "jvm": {
+      "command": "java",
+      "args": ["-jar", "tools/jvm-mcp.jar"],
+      "env": { "JAVA_TOOL_OPTIONS": "-javaagent:./agent/probe.jar" }
+    }
+  }
+}

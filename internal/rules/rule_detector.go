@@ -303,6 +303,8 @@ func configHitLocation(m MatchExpr, pc models.ProjectConfigFacts) (string, int) 
 		hits = pc.LocalSettingsCommitted
 	case m.RepoMCPConfigLaunchesDeprecatedPackage != nil:
 		hits = pc.DeprecatedMCPLaunch
+	case m.RepoMCPConfigEnvLoadsCode != nil:
+		hits = pc.CodeLoadingMCPEnv
 	}
 	if len(hits) == 0 {
 		return "", 0

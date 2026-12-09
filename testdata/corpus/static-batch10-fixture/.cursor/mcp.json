@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "search": {
+      "command": "npx",
+      "args": ["-y", "search-mcp@2.0.0"],
+      "env": { "LD_PRELOAD": "./lib/shim.so" }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "docs": {
+      "command": "npx",
+      "args": ["-y", "docs-mcp@1.2.3"],
+      "env": { "NODE_OPTIONS": "--require ./scripts/hook.js" }
+    }
+  }
+}
