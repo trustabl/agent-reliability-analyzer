@@ -216,6 +216,17 @@ upgraded.
 
 ### Fixed
 
+- **Python MCP discovery reads `description=` (no rule or schema change).**
+  Python MCP discovery (`@mcp.tool(...)`, `@server.tool(...)`, `@x.register_tool(...)`; the call
+  forms `add_tool` and `Tool(...)` are still not discovered) now reads the `description=` argument,
+  so MCP-001 no longer reports a tool described only that way. A literal, adjacent literals and
+  `"a" + "b"` are read as text; `None` and `""` are ignored; a name, call or f-string with
+  substitutions sets the `description_computed` fact (the key the TypeScript discovery uses, so
+  `has_docstring` and `description_length_lt` honour it once `feat/ts-mcp-tool-discovery` is merged).
+  Precedence follows the SDK, `func_doc = description or fn.__doc__ or ""` (mcp 1.12.0
+  `FastMCP` `Tool.from_function`): a non-empty `description=` wins over the docstring. The
+  description text is now judged, so a short literal description moves from MCP-001 to MCP-026. Code: `py_mcp_description.go`.
+
 - A skill whose frontmatter Claude Code accepts is no longer dropped by a strict
   YAML decode. `disable-model-invocation` and `user-invocable` now read the
   spellings the skills page lists ("Boolean fields accept `yes`, `no`, `on`,

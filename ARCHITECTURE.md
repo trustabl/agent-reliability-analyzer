@@ -1660,6 +1660,12 @@ combinations) and triple-vs-single quote markers. Parameter names come from
 any parameter is type-annotated (`typed_parameter` or `typed_default_parameter`
 in tree-sitter terms).
 
+For a Python MCP registration decorator (`@mcp.tool(...)`, `@server.tool(...)`,
+`@x.register_tool(...)`), `py_mcp_description.go` then reads the `description=` argument
+with the SDK's precedence (`description or fn.__doc__`): literal text replaces the docstring
+text, `None` and `""` fall back to it, and any other expression sets the
+`description_computed` fact (a name, a call, an f-string with substitutions).
+
 ### Steps 3–4 — Policy selection and analysis ([internal/rules/](internal/rules/) + [internal/analysis/detectors/](internal/analysis/detectors/))
 
 Detection is **YAML-driven**. The `internal/analysis/detectors` package owns
