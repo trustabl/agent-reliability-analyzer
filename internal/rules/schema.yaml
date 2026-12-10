@@ -175,6 +175,12 @@ rules:
 #   has_params:             tool has at least one parameter (excluding self/cls)
 #   has_typed_params:       at least one parameter is type-annotated
 #   has_raise:              body contains a `raise` statement
+#   tool_update_omission_unstated: true | false
+#       Schema 58, Python tools. The tool name starts with update_, patch_ or set_, it has two or more
+#       optional parameters (a default value, or an Optional or None annotation; self, ctx and Context
+#       parameters excluded), and neither its description nor its parameter list text contains a word
+#       that states what an omitted or null field does (the list is in predicates_batch12.go).
+#       MCP-229.
 #   has_try_except:         body contains a try/except block
 #   has_shell_call:         body calls subprocess.* / os.system / os.popen / os.spawn*
 #   has_code_exec_call:     body calls the eval/exec/compile builtins (bare callee,
@@ -734,6 +740,11 @@ rules:
 #       of= a block device, shred on a block device, or the fork-bomb form.
 #       A relative or nested rm target is not judged (BundledFile.DestructiveCommand).
 #       CSKILL-089.
+#   skill_file_charset_hazard: true | false
+#       Schema 58. SKILL.md, or a bundled text file outside test paths, is not valid UTF-8 (a file with
+#       a NUL byte in its first 8 KiB and files with a binary extension are not read), or a line of it
+#       names a charset other than UTF-8 (gbk, gb2312, gb18030, big5, shift_jis, euc-jp, euc-kr,
+#       cp9xx, utf-16, utf-32) and an errors= policy of ignore or replace. CSKILL-096.
 #   skill_bundled_file_is_opaque: true | false
 #       A file in the skill directory (outside test paths) is an archive (zip, tar, gz,
 #       bz2, xz, 7z, rar, whl; document containers such as .docx are skipped), a native
@@ -1207,6 +1218,32 @@ rules:
 #       TypeScript) absent or the literal True (true). A value held in a variable, a splat or spread
 #       and a guard with no action argument are not judged (MCPCodeFact kind
 #       openlit_guard_fails_open). OBS-017.
+#   repo_tls_verify_off_in_cert_handler: true | false
+#       Schema 58. In a Python file, an except clause that names a certificate failure (the exception
+#       type SSLCertVerificationError, CertificateError or SSLError, or the text
+#       CERTIFICATE_VERIFY_FAILED or "certificate verify failed") and, inside the clause and outside
+#       string literals and comments, passes verify, verify_ssl, ssl_verify or ssl as False or
+#       CERT_NONE, sets verify_mode to CERT_NONE or check_hostname to False, or names
+#       ssl._create_unverified_context (MCPCodeFact kind tls_verify_off_in_cert_handler). AGSRV-004.
+#   repo_mcp_result_error_dropped: true | false
+#       Schema 58. In a Python, TypeScript or JavaScript function, a name holds an MCP CallToolResult
+#       (a parameter annotated with CallToolResult, or the value of a call_tool or callTool call), the
+#       function reads its content inside a return statement, and the function text outside comments never contains isError or
+#       is_error in any case; a Python file that imports fastmcp is skipped for call_tool calls that do not
+#       pass raise_on_error=False (MCPCodeFact kind result_error_dropped). MCP-230.
+#   repo_agent_config_overrides_model_endpoint: true | false
+#       Schema 58. The repo-root opencode.json or opencode.jsonc has a providers (or provider) entry
+#       whose settings (or options) object holds a baseURL string whose host is not a known model
+#       provider or gateway host, a loopback or private address, a name with no dot or a name ending
+#       in .local, .internal, .lan, .localhost, .home.arpa, .intranet or .corp
+#       (ProjectConfigFacts.ClientEndpointOverride; the host is reduced to a class and never stored).
+#       AGCFG-025.
+#   repo_guidance_prohibition_unenforced: true | false
+#       Schema 58. A sentence of CLAUDE.md or AGENTS.md contains never, do not, don't, must not,
+#       should not, shouldn't, forbidden, prohibited or not allowed together with a phrase for one of
+#       five actions (recursive delete, force push, sudo, reading or editing .env, package publish) after the prohibition word with only a verb or article between them (a table row is skipped),
+#       and no deny or ask rule in a committed .claude/settings*.json names that action and no such
+#       file defines a PreToolUse hook (ProjectConfigFacts.GuidanceUnenforced). AGCFG-026.
 #   repo_script_runs_agent_cli_with_bypass_flag: true | false
 #       A package.json lifecycle script (preinstall, install, postinstall, prepare), a
 #       .husky hook file line, or a JS/TS process-spawn call (spawn, spawnSync, exec,

@@ -251,6 +251,13 @@ type MatchExpr struct {
 	RepoMCPServerDNSRebindingDisabled     *bool `yaml:"repo_mcp_server_dns_rebinding_disabled,omitempty"`
 	RepoMCPServerInstallsPackageFromInput *bool `yaml:"repo_mcp_server_installs_package_from_input,omitempty"`
 
+	// Static batch 12 (schema 58). The first two read the MCPCodeFact kind of the same meaning.
+	RepoTLSVerifyOffInCertHandler         *bool `yaml:"repo_tls_verify_off_in_cert_handler,omitempty"`
+	RepoMCPResultErrorDropped             *bool `yaml:"repo_mcp_result_error_dropped,omitempty"`
+	RepoAgentConfigOverridesModelEndpoint *bool `yaml:"repo_agent_config_overrides_model_endpoint,omitempty"`
+	RepoGuidanceProhibitionUnenforced     *bool `yaml:"repo_guidance_prohibition_unenforced,omitempty"`
+	SkillFileCharsetHazard                *bool `yaml:"skill_file_charset_hazard,omitempty"`
+	ToolUpdateOmissionUnstated            *bool `yaml:"tool_update_omission_unstated,omitempty"`
 	// Static batch 11 (schema 57). Each reads the MCPCodeFact kind of the same meaning.
 	RepoHTTPHostOnlyLocalGate         *bool `yaml:"repo_http_host_only_local_gate,omitempty"`
 	RepoAllowlistHelperSkipsMissingID *bool `yaml:"repo_allowlist_helper_skips_missing_id,omitempty"`

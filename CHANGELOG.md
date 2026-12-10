@@ -6,14 +6,27 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 57 (`rules.SupportedSchemaVersion`; 42 to 56 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11). The rules fixture
-goes from 389 to 467 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules, AGCFG-024 and the three static batch 11 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 57
+Rule schema 41 → 58 (`rules.SupportedSchemaVersion`; 42 to 57 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11, 58 is static batch 12). The rules fixture
+goes from 389 to 473 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules, AGCFG-024, the three static batch 11 rules and the six static batch 12 rules below). `ScanID` changes, as with every
+schema bump, because it folds the engine's supported schema version. Engines without schema 58
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 
 ### Added
 
+- **Static batch 12: TLS retry, tool-result error status, update-tool omission, guidance with no control, skill charset, OpenCode endpoint (rule schema 57 → 58; +6 rules, six predicates).**
+  **AGSRV-004** (high, 0.6, `agent_server/tls_retry.yaml`, `repo_tls_verify_off_in_cert_handler`) flags a Python except clause that names a certificate failure and turns TLS verification off inside it
+  (GHSA-mxwj-93g9-cc5r, nanobot-ai, no CVE ID on the advisory page: fires on `v0.4.0`, silent on `v0.4.1`). **MCP-230** (medium, 0.4, `agent_server/mcp_result_status.yaml`, `repo_mcp_result_error_dropped`)
+  flags a function that returns the content of an MCP `CallToolResult` and never names `isError` or `is_error` (arXiv 2612.10809); it sits in the `agent_server` pack because the `mcp` pack loads only when a
+  tool is discovered. Both read `MCPCodeFact` kinds from `analysis/static_batch12.go`. **MCP-229** (medium, 0.4, `mcp/update_tool_omission.yaml`, tool scope, `tool_update_omission_unstated`, Python) flags
+  an `update_`, `patch_` or `set_` tool with two or more optional parameters and no word that states what an omitted or null field does (arXiv 2611.41768). **AGCFG-026** (medium, 0.4,
+  `agent_config/guidance_enforcement.yaml`, `repo_guidance_prohibition_unenforced`, `ProjectConfigFacts.GuidanceUnenforced`) flags a CLAUDE.md or AGENTS.md sentence that forbids one of five actions
+  with no deny or ask rule and no PreToolUse hook in the committed Claude Code settings (arXiv 2612.09551). **AGCFG-025** (medium, 0.4, `agent_config/client_endpoint_override.yaml`,
+  `repo_agent_config_overrides_model_endpoint`, `ProjectConfigFacts.ClientEndpointOverride`) flags a `baseURL` in the repo-root `opencode.json` or `opencode.jsonc` on a host outside a short list of model
+  providers, loopback and private addresses (SafeDep post of 6 Dec 2026); it is a new predicate, because extending the AGCFG-014 predicate would make an older binary read it with the old meaning and skip nothing.
+  **CSKILL-096** (medium, 0.4, `claude_skill/skill_charset.yaml`, `skill_file_charset_hazard`, `SkillDef.CharsetHazard` and `BundledFile.CharsetHazard`) flags a SKILL.md or bundled text file that is not valid
+  UTF-8, or a line that names a non-UTF-8 charset with `errors` set to ignore or replace (arXiv 2612.10582). Rulebook docs: `docs/Policy/agent_server/{tls_retry,mcp_result_status}.md`, `mcp/update_tool_omission.md`,
+  `agent_config/{guidance_enforcement,client_endpoint_override}.md`, `claude_skill/skill_charset.md`. Schema 55 to 57 are static batch 10, AGCFG-024 and static batch 11, merged from main. Engines without schema 58 skip these rules with META-005.
 - **Okta rule 1: static credential on an outbound MCP or tool connection (rule schema 54 -> 56, one predicate; +1 rule).**
   **AGCFG-024** (high, 0.75, `agent_config/mcp_credential_literal.yaml`, `repo_mcp_hardcoded_credential`,
   `ProjectConfigFacts.HardcodedMCPCredential`, facts in `analysis/mcp_credential_literal.go`) flags a literal credential

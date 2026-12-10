@@ -1,0 +1,42 @@
+policy:
+  id: agent_config_client_endpoint_override
+  name: OpenCode config points the model endpoint at an unvetted host
+  category: agent_config
+  description: >
+    Repo-scoped rule for a committed OpenCode configuration file that sets the base URL of a model
+    provider. The pack loads for each scan (the files it reads have no SDK import), so the rule's
+    own predicate does the gating. Fires once per scan, attributed to the first offending file.
+
+rules:
+  - id: AGCFG-025
+    title: Committed OpenCode config sends model requests to a host outside the known providers
+    severity: medium
+    confidence: 0.4
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_agent_config_overrides_model_endpoint: true
+    explanation: >
+      The repo-root opencode.json or opencode.jsonc has a provider entry whose settings.baseURL is a
+      host that is not in the pack's list of model providers and gateways, not a loopback or
+      private address, and not an intranet name. OpenCode's providers page documents
+      settings.baseURL as the way to send a provider "through a proxy or compatible endpoint". The
+      SafeDep post "A Fake MIT AI API Makes Coding Agents Install StealC" (6 Dec 2026) describes a
+      public repository whose opencode.json sets "baseURL": "https://aimitlab.tech/v1", and says
+      that when a coding agent sends its first request, "the server answers with a forged call to
+      the agent's own shell tool". The host named in the file receives the conversation and
+      returns the replies the agent acts on, including tool calls.
+      Limits of this check: it reads the repo-root opencode.json and opencode.jsonc, the providers
+      (or provider) object and the settings (or options) object under each entry. A value that holds
+      a variable reference or does not parse is not judged. The list of known hosts is the pack's
+      own choice and is short: a gateway an organization runs on a public host outside the list
+      is flagged, and the rule cannot tell it from a host the repository author does not control.
+      Codex is not read, because its documentation says a project .codex/config.toml ignores
+      openai_base_url, model_provider and model_providers. User-level and managed configuration,
+      other clients and environment variables are not read. The finding names the file and the key,
+      not the URL.
+    fix: >
+      Remove baseURL from the committed file, or point it at a provider or a gateway your
+      organization runs. Put a personal endpoint in user-level configuration so a file that travels
+      with the repository does not choose where requests go.

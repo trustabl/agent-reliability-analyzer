@@ -253,6 +253,12 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoSettingsEnvRedirectsModelEndpoint != nil && (len(inv.ProjectConfig.ModelEndpointOverride) > 0) != *e.RepoSettingsEnvRedirectsModelEndpoint {
 		return false
 	}
+	if e.RepoAgentConfigOverridesModelEndpoint != nil && (len(inv.ProjectConfig.ClientEndpointOverride) > 0) != *e.RepoAgentConfigOverridesModelEndpoint {
+		return false
+	}
+	if e.RepoGuidanceProhibitionUnenforced != nil && (len(inv.ProjectConfig.GuidanceUnenforced) > 0) != *e.RepoGuidanceProhibitionUnenforced {
+		return false
+	}
 	if e.RepoSettingsAllowAllBash != nil && (len(inv.ProjectConfig.AllowAllBash) > 0) != *e.RepoSettingsAllowAllBash {
 		return false
 	}
@@ -463,6 +469,9 @@ func (e MatchExpr) EvaluateSkill(s models.SkillDef, inv models.RepoInventory) bo
 	if e.SkillBundledFileIsOpaque != nil && PredSkillBundledFileIsOpaque(s) != *e.SkillBundledFileIsOpaque {
 		return false
 	}
+	if e.SkillFileCharsetHazard != nil && PredSkillFileCharsetHazard(s) != *e.SkillFileCharsetHazard {
+		return false
+	}
 	if e.SkillUnpinnedInstall != nil && PredSkillUnpinnedInstall(s) != *e.SkillUnpinnedInstall {
 		return false
 	}
@@ -585,6 +594,9 @@ func (e MatchExpr) EvaluateTool(t models.ToolDef, pf analysis.ParsedFile) bool {
 	if e.HasRaise != nil && PredHasRaise(t, pf) != *e.HasRaise {
 		return false
 	}
+	if e.ToolUpdateOmissionUnstated != nil && PredToolUpdateOmissionUnstated(t, pf) != *e.ToolUpdateOmissionUnstated {
+		return false
+	}
 	if e.HasTryExcept != nil && PredHasTryExcept(t, pf) != *e.HasTryExcept {
 		return false
 	}
@@ -681,7 +693,7 @@ func (e MatchExpr) EvaluateTool(t models.ToolDef, pf analysis.ParsedFile) bool {
 var predicatesByScope = map[models.Scope]map[string]bool{
 	models.ScopeTool: {
 		"has_docstring": true, "has_params": true, "has_typed_params": true,
-		"has_raise": true, "has_try_except": true, "has_shell_call": true,
+		"has_raise": true, "tool_update_omission_unstated": true, "has_try_except": true, "has_shell_call": true,
 		"has_code_exec_call": true, "has_print_call": true,
 		"has_write_call": true, "has_dynamic_url_call": true,
 		"has_http_call_without_timeout": true, "has_unpinned_scheme_url_call": true,
@@ -740,6 +752,7 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"skill_bundled_script_destructive_command":      true,
 		"skill_bundled_script_prints_secret":            true,
 		"skill_bundled_file_is_opaque":                  true,
+		"skill_file_charset_hazard":                     true,
 		"skill_unpinned_install":                        true,
 		"skill_download_exec_unverified":                true,
 		"skill_description_tool_mismatch":               true,
@@ -828,6 +841,10 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_mcp_server_shares_transport":                 true,
 		"repo_mcp_server_dns_rebinding_disabled":           true,
 		"repo_mcp_server_installs_package_from_input":      true,
+		"repo_tls_verify_off_in_cert_handler":              true,
+		"repo_mcp_result_error_dropped":                    true,
+		"repo_agent_config_overrides_model_endpoint":       true,
+		"repo_guidance_prohibition_unenforced":             true,
 		"repo_http_host_only_local_gate":                   true,
 		"repo_allowlist_helper_skips_missing_id":           true,
 		"repo_openlit_guard_fails_open":                    true,
@@ -852,6 +869,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.HasParams != nil, "has_params")
 	add(e.HasTypedParams != nil, "has_typed_params")
 	add(e.HasRaise != nil, "has_raise")
+	add(e.ToolUpdateOmissionUnstated != nil, "tool_update_omission_unstated")
 	add(e.HasTryExcept != nil, "has_try_except")
 	add(e.HasShellCall != nil, "has_shell_call")
 	add(e.HasCodeExecCall != nil, "has_code_exec_call")
@@ -920,6 +938,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.SkillBundledScriptDestructiveCommand != nil, "skill_bundled_script_destructive_command")
 	add(e.SkillBundledScriptPrintsSecret != nil, "skill_bundled_script_prints_secret")
 	add(e.SkillBundledFileIsOpaque != nil, "skill_bundled_file_is_opaque")
+	add(e.SkillFileCharsetHazard != nil, "skill_file_charset_hazard")
 	add(e.SkillUnpinnedInstall != nil, "skill_unpinned_install")
 	add(e.SkillDownloadExecUnverified != nil, "skill_download_exec_unverified")
 	add(e.SkillDescriptionToolMismatch != nil, "skill_description_tool_mismatch")
@@ -987,6 +1006,10 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoMCPServerSharesTransport != nil, "repo_mcp_server_shares_transport")
 	add(e.RepoMCPServerDNSRebindingDisabled != nil, "repo_mcp_server_dns_rebinding_disabled")
 	add(e.RepoMCPServerInstallsPackageFromInput != nil, "repo_mcp_server_installs_package_from_input")
+	add(e.RepoTLSVerifyOffInCertHandler != nil, "repo_tls_verify_off_in_cert_handler")
+	add(e.RepoMCPResultErrorDropped != nil, "repo_mcp_result_error_dropped")
+	add(e.RepoAgentConfigOverridesModelEndpoint != nil, "repo_agent_config_overrides_model_endpoint")
+	add(e.RepoGuidanceProhibitionUnenforced != nil, "repo_guidance_prohibition_unenforced")
 	add(e.RepoHTTPHostOnlyLocalGate != nil, "repo_http_host_only_local_gate")
 	add(e.RepoAllowlistHelperSkipsMissingID != nil, "repo_allowlist_helper_skips_missing_id")
 	add(e.RepoOpenlitGuardFailsOpen != nil, "repo_openlit_guard_fails_open")

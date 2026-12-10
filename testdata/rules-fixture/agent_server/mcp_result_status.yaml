@@ -1,0 +1,43 @@
+policy:
+  id: agent_server_mcp_result_status
+  name: MCP tool-result error status dropped by an adapter
+  category: agent_server
+  description: >
+    Repo-scoped rule for a function that converts or unwraps an MCP tool result and reads its
+    content without reading its error status. The pack loads for each scan, because the adapters
+    sit in framework or glue code that need not register a tool the engine can discover; the rule's
+    own predicate does the gating. Fires once per function.
+
+rules:
+  - id: MCP-230
+    title: Adapter returns MCP tool-result content and does not read the error status
+    severity: medium
+    confidence: 0.4
+    applies_to:
+      - agent_server
+    scope: repo
+    match:
+      repo_mcp_result_error_dropped: true
+    explanation: >
+      A function holds an MCP CallToolResult (a parameter annotated with that type, or the value of
+      a call_tool or callTool call), reads its content inside a return statement, and does not
+      contain isError or is_error.
+      The MCP result type reports a failed tool call in that flag, and the content of a failed call
+      is text like the content of a successful one. The arXiv paper "When Failures Are Treated as
+      Successes: A Contract-Guided Study of Agent Integrations" (2612.10809, submitted 7 Dec 2026)
+      reports that "when an agent framework converts a failed tool result between protocol and
+      runtime formats, the converted object can keep its error text while the host framework
+      treats the call as successful".
+      Limits of this check: it reads Python, TypeScript and JavaScript, one function at a time. A
+      function that returns the result object whole is silent, because it reads no content. A
+      function that prints or stores the content and does not return it is silent. A function
+      that reads the flag in another function it calls is judged as a drop, and so is one that
+      raises on a failed call through another route (for example a client option that raises on
+      error). A Python file that imports fastmcp and calls call_tool without raise_on_error=False is
+      silent for that call, because the fastmcp client raises ToolError on a failed tool by default.
+      The pack makes no claim about which upstream framework releases are affected. Files
+      under test paths are not judged.
+    fix: >
+      Read isError (is_error in Python) on the result and carry it into the value the adapter
+      returns, for example by raising, by returning the host framework's error type, or by copying
+      the flag onto the converted object.

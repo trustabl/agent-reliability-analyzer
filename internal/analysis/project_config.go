@@ -88,6 +88,10 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	// check needs the dependency manifests and runs in the scanner.
 	f.GuidanceSentences = guidanceSentences(manifest)
 
+	// AGCFG-025 / AGCFG-026 (static batch 12).
+	f.ClientEndpointOverride = clientEndpointHits(manifest.RepoRoot)
+	f.GuidanceUnenforced = guidanceUnenforcedHits(manifest.RepoRoot, f.GuidanceSentences, claude)
+
 	for _, c := range manifest.Components {
 		switch c.Kind {
 		case models.ComponentClaudeSettings, models.ComponentGeminiSettings:
@@ -145,6 +149,8 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.ScriptAgentBypass = sortHits(f.ScriptAgentBypass)
 	f.AnyOriginServer = sortHits(f.AnyOriginServer)
 	f.AgentServerNoKey = sortHits(f.AgentServerNoKey)
+	f.ClientEndpointOverride = sortHits(f.ClientEndpointOverride)
+	f.GuidanceUnenforced = sortHits(f.GuidanceUnenforced)
 	return f
 }
 

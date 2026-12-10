@@ -140,4 +140,11 @@ package rules
 // Schema 57 adds three predicates read from MCPCodeFact kinds: repo_http_host_only_local_gate,
 // repo_allowlist_helper_skips_missing_id and repo_openlit_guard_fails_open (static batch 11). A
 // binary below 57 skips the rules that use them with META-005.
-const SupportedSchemaVersion = 57
+//
+// Schema 58 adds six predicates: tool_update_omission_unstated (tool scope),
+// skill_file_charset_hazard (skill scope), repo_agent_config_overrides_model_endpoint and
+// repo_guidance_prohibition_unenforced (repo scope, ProjectConfigFacts) and
+// repo_tls_verify_off_in_cert_handler and repo_mcp_result_error_dropped (repo scope, MCPCodeFact
+// kinds). Schemas 55 (static batch 10), 56 (AGCFG-024) and 57 (static batch 11) are merged from main.
+// A binary below 58 skips the rules that use them with META-005.
+const SupportedSchemaVersion = 58
