@@ -336,6 +336,21 @@ upgraded.
 
 ### Changed
 
+- **TypeScript MCP tool discovery covers more registration shapes (no rule or schema change).**
+  `ts_mcp_proper.go` now finds tools in servers that import the v2 SDK package root
+  (`@modelcontextprotocol/server`), in registration helpers that receive the server as a typed
+  parameter (`register(server: McpServer)`, the server built in another file), and when the tool
+  name, config, description or input schema are same-file constants (`registerTool(name, config,
+  ...)`). A description written as a template literal or a `+` chain of literals is now read. A
+  description that is present but computed (a call, a template with `${}`, a property read, or a
+  config object built elsewhere) is recorded as the `description_computed` fact: `has_docstring`
+  counts it as present, so MCP-011 stays silent, and `description_length_lt` returns false, so
+  MCP-028 fires only on descriptions that were read. Python MCP discovery is unchanged (it reads
+  the docstring only, so MCP-001 still fires on a tool that has a `description=` argument and no
+  docstring). On the modelcontextprotocol/servers repo the TypeScript tools detected go from 0 to
+  51. Not yet covered: low-level `Server` with `ListTools`/`CallTool` handlers, tools registered in
+  loops from data, and non-SDK wrappers such as firecrawl's `addTool`. New fixture
+  `testdata/corpus/ts-mcp-discovery-fixture/`.
 - **CSKILL-081, 084, 085, 086: fewer false positives (rules change, no schema bump).** The
   four rules in `claude_skill/skill_quality_text.yaml` now use the word-boundary predicate
   `skill_text_matches`. 081 matches credential-type token phrases (api, access, auth,

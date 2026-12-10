@@ -47,7 +47,7 @@ same TS file extensions, gated on imports from `@openai/agents`,
 classes / `subAgents` edges in the same TS file extensions, gated on
 imports from `@google/adk`). MCP-proper servers authored with
 `@modelcontextprotocol/sdk` (`new McpServer(...)` + `registerTool` / `tool`)
-are discovered in TS via `ts_mcp_proper.go`. LangChain / LangGraph is discovered
+are discovered in TS via `ts_mcp_proper.go` (v1 and v2 imports). LangChain / LangGraph is discovered
 in both Python (the `@tool` decorator — import-routed to disambiguate from the
 Claude SDK's `@tool` — plus `StructuredTool` / `Tool` factories,
 `create_react_agent` / `create_agent` / `AgentExecutor`, the raw `StateGraph` /
@@ -1271,15 +1271,20 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `McpSdkServerConfigWithInstance`. This is the Claude *client-side* server
   config (emits `MCPServerDef`), NOT MCP-proper server authoring.
 - **DiscoverTSMCPProper** (`ts_mcp_proper.go`) — MCP *server authoring* with
-  `@modelcontextprotocol/sdk`: tracks variables bound to `new McpServer(...)` /
-  `new Server(...)` (import-gated to `.../server/{mcp,index}.js`), then emits a
+  `@modelcontextprotocol/sdk` (v1) or `@modelcontextprotocol/server` (v2): tracks variables bound to
+  `new McpServer(...)` / `new Server(...)` and parameters typed `McpServer` / `Server` (import-gated to
+  `.../server/{mcp,index}.js` and the v2 package root), then emits a
   `ToolDef{Kind: mcp_tool, Language: typescript}` per `registerTool(name,
   config, handler)` and legacy `tool(...)` call on a tracked server var.
   Reuses `tsZodParamNames` (from `inputSchema`) and `tsHandlerFacts` (handler
   body facts). Receiver-aware so a non-server `.tool(...)` is not
   mis-attributed. Emitting `KindMCPTool` routes through the existing
-  `SDKMCP` → `mcp` pack plumbing. Low-level `Server` + `setRequestHandler`
-  tools are not extracted (gap).
+  `SDKMCP` → `mcp` pack plumbing. Name, config, description and schema are read through
+  same-file `const`s (`tsModuleConsts` / `resolveTSConst`) and string, substitution-free template and
+  `+`-chained literals (`tsMCPLiteralText`). A description that is present but computed sets the
+  `description_computed` fact (`has_docstring` true, `description_length_lt` false). Not extracted
+  (gaps): low-level `Server` + `setRequestHandler` tools, registrations built in loops from data,
+  and non-SDK wrappers such as `addTool`.
 - **DiscoverMCPCode** (`mcp_code.go`) — the facts behind MCP-204 to MCP-210, over the Python and TS/JS parsed
   files (test paths skipped via `pathclass`; comments blanked before any credit search). Each pass reads one file
   that imports an MCP package and records a site as an `MCPCodeFact` of one kind: `startsWith` containment with a

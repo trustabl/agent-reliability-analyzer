@@ -2190,3 +2190,24 @@ func TestPredAgentDeepAgentShellExecuteUngated(t *testing.T) {
 		}
 	}
 }
+
+// A TypeScript MCP tool whose description is written but computed carries the
+// description_computed fact: it counts as described (MCP-011 silent) and cannot be "too short"
+// (MCP-028 silent). A tool with neither text nor the fact is unchanged.
+func TestDescriptionComputedFact(t *testing.T) {
+	computed := models.ToolDef{Facts: map[string]string{"description_computed": "true"}}
+	if !rules.PredHasDocstring(computed) {
+		t.Error("computed description should count as present")
+	}
+	if rules.PredDescriptionLengthLt(computed, 40) {
+		t.Error("computed description must not be reported as too short")
+	}
+	none := models.ToolDef{}
+	if rules.PredHasDocstring(none) || !rules.PredDescriptionLengthLt(none, 40) {
+		t.Error("tool with no description changed behaviour")
+	}
+	short := models.ToolDef{Description: "short"}
+	if !rules.PredHasDocstring(short) || !rules.PredDescriptionLengthLt(short, 40) {
+		t.Error("short literal description changed behaviour")
+	}
+}
