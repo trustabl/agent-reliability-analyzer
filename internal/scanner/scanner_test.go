@@ -2858,3 +2858,42 @@ func TestScan_StaticBatch2Fixture(t *testing.T) {
 		}
 	}
 }
+
+// End to end: TypeScript MCP tools registered through the v2 package-root import and through a
+// helper that takes the server as a typed parameter (name and config read from constants) are
+// discovered, so MCP-037 fires on their hidden-character descriptions; safe/ stays silent.
+func TestScan_TSMCPDiscoveryFixture(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	target := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "corpus", "ts-mcp-discovery-fixture")
+	res, err := scanner.Run(scanner.Config{Target: target, RulesFS: rulesFixture(t)})
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	tools := map[string]bool{}
+	for _, tl := range res.Tools {
+		tools[tl.FilePath+":"+tl.Name] = true
+	}
+	for _, want := range []string{"v2_server.ts:lookup", "helper_tools.ts:lookup_helper", "safe/v2_server.ts:lookup", "safe/helper_tools.ts:lookup_helper"} {
+		if !tools[want] {
+			t.Errorf("tool %s not discovered; got %v", want, tools)
+		}
+	}
+	got := map[string]int{}
+	for _, f := range res.Findings {
+		if f.RuleID == "MCP-037" {
+			got[f.FilePath]++
+		}
+		// computed_description.ts: descriptions are written but computed.
+		if (f.RuleID == "MCP-011" || f.RuleID == "MCP-028") && f.FilePath == "computed_description.ts" {
+			t.Errorf("%s fired on a computed description: %+v", f.RuleID, f)
+		}
+	}
+	for _, want := range []string{"computed_description.ts:search_docs", "computed_description.ts:list_docs"} {
+		if !tools[want] {
+			t.Errorf("tool %s not discovered", want)
+		}
+	}
+	if got["v2_server.ts"] != 1 || got["helper_tools.ts"] != 1 || len(got) != 2 {
+		t.Errorf("MCP-037 findings = %v, want one each on v2_server.ts and helper_tools.ts only", got)
+	}
+}

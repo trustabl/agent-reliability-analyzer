@@ -16,7 +16,13 @@ import (
 // ─── bool predicates ─────────────────────────────────────────────────────────
 
 func PredHasDocstring(t models.ToolDef) bool {
-	return strings.TrimSpace(t.Description) != ""
+	return strings.TrimSpace(t.Description) != "" || descriptionComputed(t)
+}
+
+// descriptionComputed reports a TypeScript MCP tool whose description is written but computed
+// (a call, a template with substitutions, a property read), so its text is not known.
+func descriptionComputed(t models.ToolDef) bool {
+	return t.Facts["description_computed"] == "true"
 }
 
 func PredHasParams(t models.ToolDef) bool {
@@ -482,6 +488,9 @@ func PredHasDescriptionText(needles []string, t models.ToolDef) bool {
 // shorter than n characters — a stub description too short to give the model
 // a usable selection signal.
 func PredDescriptionLengthLt(t models.ToolDef, n int) bool {
+	if descriptionComputed(t) {
+		return false // text unknown: it cannot be called too short
+	}
 	return len(strings.TrimSpace(t.Description)) < n
 }
 
