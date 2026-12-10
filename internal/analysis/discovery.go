@@ -117,6 +117,9 @@ func toolsInFile(pf ParsedFile) []models.ToolDef {
 		}
 		tool := buildTool(fn, pf, kind)
 		tool.Config = extractDecoratorKwargs(dec, pf.Source)
+		if kind == models.KindMCPTool {
+			applyPyMCPDescription(&tool, dec, pf.Source)
+		}
 		use := ""
 		if kind == models.KindClaudeSDKTool {
 			// The handler takes one args dict; the claim is an input key.

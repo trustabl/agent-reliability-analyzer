@@ -8,3 +8,7 @@ function whose result is run (`factory_server.py`). `safe/` holds the same shape
 credited authentication or an allow-list, and a loopback host. `tests/` holds the unsafe shapes
 under a test path. The invisible characters are written by a generator command, not typed; list
 them with a hidden-character viewer. No external code. Public-domain.
+
+The `find` tool in `server.py` carries its description in `description=` with no docstring; the scanner
+reads that argument, so MCP-001 no longer reports it (MCP-026 judges its text). The fixture's purpose,
+MCP-036 on the argument, is unchanged. Tools with no description at all are in `py-mcp-description-fixture/`.
