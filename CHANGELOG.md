@@ -6,14 +6,24 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 58 (`rules.SupportedSchemaVersion`; 42 to 57 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11, 58 is static batch 12). The rules fixture
-goes from 389 to 473 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules, AGCFG-024, the three static batch 11 rules and the six static batch 12 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 58
+Rule schema 41 → 59 (`rules.SupportedSchemaVersion`; 42 to 58 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11, 58 is static batch 12, 59 is static batch 13). The rules fixture
+goes from 389 to 474 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules, AGCFG-024, the three static batch 11 rules the six static batch 12 rules and AGCFG-027 below). `ScanID` changes, as with every
+schema bump, because it folds the engine's supported schema version. Engines without schema 59
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 
 ### Added
 
+- **Static batch 13: committed Read or Edit allow rule outside the project (rule schema 58 → 59; +1 rule, one predicate).**
+  **AGCFG-027** (high, 0.4, `agent_config/outside_project_allow.yaml`, `repo_settings_allow_outside_project_path`,
+  `ProjectConfigFacts.OutsideProjectFileAllow`) flags a `permissions.allow` entry of a committed `.claude/settings*.json`
+  for Read or Edit whose path starts with `//` (absolute), is `~` or starts with `~/` (home). Claude Code's permissions
+  page anchors `/path` at the settings source, so `Read(/**)` is project-relative and is not flagged, and it says a
+  `Write(path)` rule is accepted but not matched, so that form is not judged. A deny or ask rule with the same tool and
+  path in the same `.claude/` folder cancels it. Source: the VulnCheck advisories for CVE-2026-147795 and CVE-2026-147796
+  (published 2026-12-09), context-mode. The predicate is new and sits beside `repo_settings_allow_unscoped_grant`
+  (AGCFG-017), which is unchanged. Rulebook doc: `docs/Policy/agent_config/outside_project_allow.md`. Engines without
+  schema 59 skip the rule with META-005.
 - **Static batch 12: TLS retry, tool-result error status, update-tool omission, guidance with no control, skill charset, OpenCode endpoint (rule schema 57 → 58; +6 rules, six predicates).**
   **AGSRV-004** (high, 0.6, `agent_server/tls_retry.yaml`, `repo_tls_verify_off_in_cert_handler`) flags a Python except clause that names a certificate failure and turns TLS verification off inside it
   (GHSA-mxwj-93g9-cc5r, nanobot-ai, no CVE ID on the advisory page: fires on `v0.4.0`, silent on `v0.4.1`). **MCP-230** (medium, 0.4, `agent_server/mcp_result_status.yaml`, `repo_mcp_result_error_dropped`)

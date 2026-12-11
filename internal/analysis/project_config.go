@@ -92,6 +92,9 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.ClientEndpointOverride = clientEndpointHits(manifest.RepoRoot)
 	f.GuidanceUnenforced = guidanceUnenforcedHits(manifest.RepoRoot, f.GuidanceSentences, claude)
 
+	// AGCFG-027 (static batch 13).
+	f.OutsideProjectFileAllow = outsideProjectFileAllowHits(manifest.RepoRoot, claude)
+
 	for _, c := range manifest.Components {
 		switch c.Kind {
 		case models.ComponentClaudeSettings, models.ComponentGeminiSettings:
@@ -151,6 +154,7 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.AgentServerNoKey = sortHits(f.AgentServerNoKey)
 	f.ClientEndpointOverride = sortHits(f.ClientEndpointOverride)
 	f.GuidanceUnenforced = sortHits(f.GuidanceUnenforced)
+	f.OutsideProjectFileAllow = sortHits(f.OutsideProjectFileAllow)
 	return f
 }
 

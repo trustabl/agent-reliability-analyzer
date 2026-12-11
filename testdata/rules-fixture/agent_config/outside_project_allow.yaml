@@ -1,0 +1,60 @@
+policy:
+  id: agent_config_outside_project_allow
+  name: Committed file allow rule anchored outside the project
+  category: agent_config
+  description: >
+    Repo-scoped rule for a Claude Code allow rule committed to a repository that lets Read or Edit
+    reach the filesystem root, the home directory, or an absolute path outside the project. Claude
+    Code applies a project's allow rules after the user accepts the workspace trust dialog. The pack
+    loads for each scan (the files it reads have no SDK import), so the rule's own predicate does
+    the gating. Fires once per scan, attributed to the first offending allow entry.
+
+rules:
+  - id: AGCFG-027
+    title: Project settings allow Read or Edit on the filesystem root, the home directory or an absolute path
+    severity: high
+    confidence: 0.4
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_settings_allow_outside_project_path: true
+    explanation: >
+      A committed .claude/settings.json or .claude/settings.local.json lists an entry in
+      permissions.allow for Read or Edit whose path is anchored outside the project: a path that
+      starts with // (an absolute path from the filesystem root, such as Read(//**) or
+      Edit(//etc/**)), the path ~ or a path that starts with ~/ (the home directory, such as
+      Read(~/**) or Read(~/.ssh/**)). Claude Code's permissions page gives four path anchors for
+      Read and Edit rules: //path is an absolute path from the filesystem root, ~/path is a path
+      from the home directory, /path is relative to the settings source, which is the primary
+      working directory for project settings, and path or ./path is relative to the current
+      directory. The page warns that a pattern like /Users/alice/file is not an absolute path,
+      because the single leading slash anchors at the settings source. Read(/**) in a committed
+      project settings file therefore stays inside the project and is not flagged. The page says
+      Edit(*) and Write(*) allow rules pre-approve the tool in the working directories, and that
+      the bare tool name is needed to pre-approve paths outside them; a // or ~/ path in an allow
+      rule names a location outside them directly. The advisories for CVE-2026-147795 and
+      CVE-2026-147796 (VulnCheck, published 2026-12-09) describe a context-mode release that read
+      its project-boundary exemptions from a project-local settings file, and the second one gives
+      a permissions.allow Read glob such as Read(/**) in a committed settings file as the way a
+      repository it opened could expose files like ~/.ssh/id_rsa. Under the anchors above,
+      Read(/**) is project-relative, so this rule does not flag the advisory's own example; it
+      flags the forms Claude Code itself reads as outside the project. Claude Code applies an
+      allow entry without a prompt once the workspace is trusted.
+      Limits of this check: it reads the permissions block of the .claude/ settings files in the
+      repo, at any depth. A deny or ask rule with the same tool and path in a settings file in the
+      same .claude/ folder cancels the finding; a broader or different deny does not. Deny and ask
+      rules in user or managed settings, hooks, sandbox settings and prompt-time approvals are not
+      seen. Any // or ~ path is flagged, including a named directory, so an entry that grants a
+      tool cache on purpose is a false positive. A Write(path) entry is not judged, because the
+      permissions page says Claude Code accepts it but does not match a file access against it. A
+      bare Read, Read(*) and a path with .. in it are not judged, and neither are a project-relative
+      path, a Windows drive path and a NotebookEdit rule. Pathless Edit and Write entries are
+      AGCFG-017's concern.
+    fix: >
+      Replace the entry with a path inside the project: Read(src/**) or Read(/docs/**) in place of
+      Read(//**) or Read(~/**). To let one person read a file outside the project, put the rule in
+      the user settings file at ~/.claude/settings.json and not in the committed file. To make the
+      class prompt for the whole team, add it to permissions.ask or permissions.deny in the
+      committed settings; deny rules win over allow rules and ask rules are evaluated before allow
+      rules.
