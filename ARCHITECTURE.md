@@ -1259,7 +1259,15 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   keys, handler body facts via shared `tsHandlerFacts` (`shells_out`,
   `http_call`, `dynamic_url`, `url_scheme_unpinned`, `http_no_timeout`, `writes_fs`, `code_exec`,
   `throws`, `try_catch`), and extras flattened into `Config`. Sets
-  `VarName` from the enclosing `const x = tool(...)` binding.
+  `VarName` from the enclosing `const x = tool(...)` binding. The HTTP facts come from
+  `tsHandlerFacts` for the literal callees (`fetch`, `axios.get`, `got`, `undici.request`, ...) and,
+  in `ts_http_clients.go`, for a library imported under another name (`node-fetch`, `cross-fetch`,
+  `undici` named imports, `require`), further verbs (`axios.head`, `got.put`, `ky.*`, `superagent.*`)
+  and a call on a client created in the same file by `axios.create` / `got.extend` / `ky.create` /
+  `ky.extend` (variable, module constant, class field, `this.x = ...`). The timeout is read from the
+  create config, `.defaults.timeout`, the call and (superagent) the `.timeout()` chain; ky's default
+  10 s timeout counts; a base URL clears a `/path` template and a same-file string constant clears a
+  name or member URL. Instances from another file are not resolved.
 - **DiscoverTSAgents** (`ts_agents.go`) — TS Claude SDK agent shapes:
   one `AgentDef` per `query({...})` call (`Class="QueryMainAgent"`), each
   property under `options.agents` (`Class="AgentDefinition"`), and each
@@ -2564,6 +2572,7 @@ internal/
 │   ├── ts_discovery.go         TS Claude SDK tool() factory discovery (DiscoverTSTools).
 │   ├── ts_agents.go            TS AgentDef discovery (inline-in-query + typed-const).
 │   ├── ts_handler_facts.go      tsHandlerFacts (shared by all TS tool discovery): shells_out, writes_fs, http_call, dynamic_url (non-literal HTTP URL arg: the SSRF signal), url_scheme_unpinned (dynamic URL with no literal `https://` prefix: the HTTPS-pinning signal).
+│   ├── ts_http_clients.go       HTTP client forms for tsHandlerFacts: imported-under-another-name libraries, extra verbs, same-file axios.create / got.extend / ky.create instances (timeout, base URL, constant URL).
 │   ├── ts_mcp_servers.go       TS MCP server discovery (createSdkMcpServer + 4 config literals).
 │   ├── ts_adk_agents.go         Google ADK TS agent discovery (5 constructors).
 │   ├── ts_adk_hosted_tools.go   Google ADK TS hosted-tool class set (13 classes) + classifier.
