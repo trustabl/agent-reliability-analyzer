@@ -16,6 +16,7 @@ func tsHandlerFacts(handler *sitter.Node, src []byte) map[string]string {
 		return out
 	}
 	credVars := tsCredHeaderVars(handler, src)
+	httpFile := &tsHTTPLazy{handler: handler, src: src}
 	astutil.Walk(handler, func(n *sitter.Node) bool {
 		// new_expression: `new Function(...)` is NOT a call_expression; its
 		// constructor identifier is at ChildByFieldName("constructor").
@@ -55,23 +56,16 @@ func tsHandlerFacts(handler *sitter.Node, src []byte) map[string]string {
 		if TSWriteCallees[text] {
 			out["writes_fs"] = "true"
 		}
+		if tsLegacyHTTPCallees[text] {
+			tsRecordLegacyHTTP(out, n, src, text, credVars)
+			return true
+		}
+		// Imported-under-another-name libraries, further verbs and same-file client instances.
+		if lib, cl, verb, ok := httpFile.get().classify(fn, text); ok {
+			httpFile.get().record(out, n, src, lib, cl, verb, credVars)
+			return true
+		}
 		switch text {
-		case "fetch", "axios", "axios.get", "axios.post", "axios.put", "axios.delete",
-			"axios.patch", "axios.request", "got", "got.get", "got.post",
-			"undici.fetch", "undici.request":
-			out["http_call"] = "true"
-			if (text == "fetch" || text == "undici.fetch") && tsFetchCredHeaderRedirect(n, src, credVars) {
-				out["cred_header_redirect"] = "true"
-			}
-			if urlArgIsDynamic(n, src) {
-				out["dynamic_url"] = "true"
-				if !URLArgSchemePinned(firstArg(n), src) {
-					out["url_scheme_unpinned"] = "true"
-				}
-			}
-			if !httpCallHasTimeout(n, src) {
-				out["http_no_timeout"] = "true"
-			}
 		case "console.log", "console.info", "console.debug", "process.stdout.write":
 			// STDOUT ONLY. console.warn/console.error and process.stderr.write
 			// are deliberately absent: Node routes them to stderr, which is the
