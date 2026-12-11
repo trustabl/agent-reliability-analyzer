@@ -216,6 +216,12 @@ upgraded.
 
 ### Fixed
 
+- **smolagents projects are no longer reported as the Claude Agent SDK (no rule or schema change).**
+  A bare `@tool` imported from `smolagents` fell through to the historical Claude default, so a
+  smolagents app was listed with `sdks: ["claude_agent_sdk"]` and the Claude rules (CSDK-203, CSDK-208)
+  fired on it. A `tool` bound by `from smolagents import ...` now resolves to no SDK, so its functions
+  are not discovered as tools. smolagents itself is still not modelled.
+
 - **Python MCP discovery reads `description=` (no rule or schema change).**
   Python MCP discovery (`@mcp.tool(...)`, `@server.tool(...)`, `@x.register_tool(...)`; the call
   forms `add_tool` and `Tool(...)` are still not discovered) now reads the `description=` argument,
