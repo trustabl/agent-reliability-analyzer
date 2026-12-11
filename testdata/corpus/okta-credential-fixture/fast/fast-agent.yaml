@@ -1,0 +1,19 @@
+mcp:
+  servers:
+    remote_api:
+      transport: http
+      url: "https://api.example.test/mcp"
+      headers:
+        Authorization: "Bearer p0o9i8u7y6t5r4e3"
+    short_form:
+      target: "https://short.example.test/mcp"
+      headers:
+        X-API-Key: z1x2c3v4b5n6m7a8
+    package:
+      target: "@modelcontextprotocol/server-filesystem /workspace"
+      headers:
+        Authorization: "Bearer s9d8f7g6h5j4k3l2"
+    env_ref:
+      url: "https://env.example.test/mcp"
+      headers:
+        Authorization: "Bearer ${EXAMPLE_TOKEN}"

@@ -26,9 +26,9 @@ and internal prefixes (e.g. the clone temp-dir `trustabl-clone-*`). When in
 doubt: if a human reads it as a sentence, it's "Trustabl"; if a machine
 parses it as a token, it's `trustabl`.
 
-## Detection model: five scopes
+## Detection model: six scopes
 
-Every rule is classified into exactly one of five scopes. The `scope:`
+Every rule is classified into exactly one of six scopes. The `scope:`
 field is REQUIRED on every rule — the loader rejects a rule with no
 `scope:` (there is no longer a default-to-`tool` fallback; that historical
 behavior was removed when the loader adopted strict decoding).
@@ -72,13 +72,28 @@ behavior was removed when the loader adopted strict decoding).
     `description`, `allowed-tools[]` → `ToolGrants`,
     `disable-model-invocation`) plus body facts (dynamic-context exec
     commands, external URLs, prompt-injection markers) and a bundled-file
-    inventory. Matched at any path depth (monorepo-safe). Carries no
+    inventory. Matched at any path depth (monorepo-safe). Frontmatter
+    booleans and `argument-hint` are decoded tolerantly (`lenient_bool.go`,
+    `lenient_hint.go`): a spelling Claude Code accepts, such as a quoted
+    `"true"` or `1`, must never drop the skill, because a dropped skill is
+    never judged. Add a new typed frontmatter field with a tolerant type, not
+    a bare `bool` or `string`. Carries no
     `Language` field — `SKILL.md` is markdown, so skill rules carry no
     `language:` field either and the detector does not gate on language.
   - **Examples**: skill auto-approves unrestricted `Bash` (CSKILL-001), a
     dynamic-context command performs network egress or reads secrets
     (CSKILL-003), model-invocable skill grants side-effecting tools
     (CSKILL-050).
+
+- **`slash_command`** — fires per `.claude/commands/*.md` declaration.
+  - **Input**: a `SlashCommandDef` parsed from markdown frontmatter
+    (`allowed-tools[]` → `ToolGrants`, `disable-model-invocation`). Matched at
+    any path depth. No `Language` field, so slash command rules carry no
+    `language:` field. Claude Code treats a command file as a skill, so the
+    predicates share the skill grant logic.
+  - **Examples**: command pre-approves unrestricted `Bash` (CCMD-001),
+    model-invocable command pre-approves file writes (CCMD-002), command
+    pre-approves `WebSearch` or an unrestricted `WebFetch` (CCMD-003).
 
 - **`repo`** — fires once per scan against the whole repo.
   - **Input**: `RepoProfile` + `RepoInventory` (languages, declared SDK
@@ -190,7 +205,7 @@ Rules:
 ### Step 4 — Analysis
 
 Run the selected policy packs against the inventory. Detectors are
-scope-aware (see the five-scope model above) and receive typed inputs:
+scope-aware (see the six-scope model above) and receive typed inputs:
 
 - `tool`-scoped detectors receive a `ToolDef`.
 - `agent`-scoped detectors receive an `AgentDef` with its resolved
@@ -249,10 +264,11 @@ SDK-specific. A Claude-SDK rule and an OpenAI-Agents-SDK rule that detect
 the same conceptual problem (e.g. missing timeout) are TWO separate rules
 in different policy files, each with framing that matches the target SDK.
 
-This holds at all five scopes:
+This holds at all six scopes:
 - Tool scope: `applies_to: [claude_sdk_tool]` vs `[openai_tool]`.
 - Agent scope: `applies_to: [openai_agent]` vs `[claude_agent_definition]`.
 - Repo scope: rules are organized by the SDK they target.
+- Slash command scope: `applies_to: [claude_slash_command]` — Claude-only.
 - Skill scope: `applies_to: [claude_skill]` — Claude-only, no cross-SDK
   equivalent, and skills carry no `language:`.
 
@@ -350,6 +366,109 @@ When changing a rule (add / remove / edit severity, confidence, match, text):
 6. Commit and push the rules repo **and** the rulebook (the user pushes engine
    commits manually; confirm before pushing any of the three).
 
+> **Okta rule 1, AGCFG-024 (2026-12-07, `schema_version` 54 -> 56, 55 is static batch 10; +1 rule):** high, 0.75, `agent_config/mcp_credential_literal.yaml`, predicate `repo_mcp_hardcoded_credential` over `ProjectConfigFacts.HardcodedMCPCredential` (config entries from `mcpHits`, source sites from `analysis.DiscoverHardcodedMCPCredentials`, appended in the scanner). Literal credential headers only; no claim about what an identity gateway does with static credentials. `.amazonq/` is now walked. YAML MCP client configs (mcp-agent, fast-agent, Continue, LibreChat, docker cagent) are read by `analysis/mcp_credential_yaml.go` into the same list, no schema change (2026-12-07; `.continue/` is now walked; secrets files read only when not git-ignored; test-path configs are read and tagged, as JSON and TOML are). The fixture holds **464** rules (463 on `main` + 1). Rulebook doc: `docs/Policy/agent_config/mcp_credential_literal.md`.
+> **Static batch 10 (2026-12-04, `schema_version` 54 -> 55; +3 rules):** repo scope **MCPCFG-007** (high, 0.7, `agent_config/mcp_client_config.yaml`, `repo_mcp_config_env_loads_code`, `ProjectConfigFacts.CodeLoadingMCPEnv`; the walk now enters `.amazonq/`); tool scope **MCP-226** (Python) and **MCP-227** (TypeScript) (high, 0.5, `mcp/credential_header_redirect.yaml`, `tool_credential_header_follows_redirects`; a tool rule with no `language` defaults to python, so TypeScript is its own rule). The fixture holds **463** rules (re-derive). Not built: the docker/mcp-gateway rule and MCP-225 (see CHANGELOG). Rulebook docs extend `docs/Policy/{agent_config/mcp_client_config,mcp/credential_header_redirect}.md`.
+>
+> **Static batch 11 (2026-12-07, `schema_version` 54 -> 57; +3 rules):** repo scope **MCP-228** (high, 0.5, `mcp/host_header_gate.yaml`, `repo_http_host_only_local_gate`), **AGSRV-003** (medium, 0.5, `agent_server/allowlist_helper.yaml`, `repo_allowlist_helper_skips_missing_id`) and **OBS-017** (medium, 0.4, `observability/guard_failure_mode.yaml`, `repo_openlit_guard_fails_open`), all over new `MCPCodeFact` kinds (`analysis/static_batch11.go`). 55 is static batch 10 and 56 is AGCFG-024, both on main, so this is 57. AGSRV-003 sits in the `agent_server` pack, which loads on each scan; the affected repo has no discoverable MCP tool. Not built: the process-argument credential rule (affected code spans two files), and the AG2 and OpenLIT version-check rows. The fixture holds **467** rules. Rulebook docs: `docs/Policy/mcp/host_header_gate.md`, `docs/Policy/agent_server/allowlist_helper.md`, `docs/Policy/observability/guard_failure_mode.md`.
+>
+> **Static batch 14 (2026-12-11, `schema_version` 58 -> 60, 59 is held by static batch 13; +5 rules, 478 in the fixture; re-derive):** **AGCFG-028** (high, 0.5, `agent_config/sandbox_credential_reopen.yaml`), **AGCFG-029** (medium, 0.4, `agent_config/http_hook_sandbox_allowlist.yaml`), **AGSRV-005** (high, 0.5, `agent_server/aio_sandbox_published.yaml`), **MCP-231** (high, 0.5, `agent_server/mcp_listen_without_host.yaml`), **MCP-232** (high, 0.6, `agent_server/jwt_issuer_from_token.yaml`); five new predicates (see `schema_version.go`). Rulebook docs under `docs/Policy/` with the same file names.
+> **Static batch 13 (2026-12-11, `schema_version` 58 -> 59; +1 rule, 474 in the fixture; re-derive):** **AGCFG-027** (high, 0.4, `agent_config/outside_project_allow.yaml`, predicate `repo_settings_allow_outside_project_path`, `analysis/static_batch13.go`). Rulebook doc `docs/Policy/agent_config/outside_project_allow.md`.
+> **Static batch 12 (2026-12-09, `schema_version` 57 -> 58; +6 rules, 473 in the fixture; re-derive):** **AGSRV-004** (high, 0.6, `agent_server/tls_retry.yaml`), **MCP-230** (medium, 0.4, `agent_server/mcp_result_status.yaml`), **MCP-229** (medium, 0.4, `mcp/update_tool_omission.yaml`), **AGCFG-025** / **AGCFG-026** (medium, 0.4, `agent_config/client_endpoint_override.yaml`, `guidance_enforcement.yaml`), **CSKILL-096** (medium, 0.4, `claude_skill/skill_charset.yaml`); six new predicates (see `schema_version.go`). Rulebook docs under `docs/Policy/` with the same file names.
+> **Static batch 9 (2026-12-02, `schema_version` 53 -> 54; +2 rules):** skill scope **CSKILL-095** (medium, 0.5, `claude_skill/skill_bundled_content.yaml`, `skill_download_exec_unverified`; facts `SkillDef.BodyDownloadExecUnverified` and `BundledFile.DownloadExecUnverified` in `analysis/skills_content.go`; a curl or wget piped to a shell stays with CSKILL-091); tool scope **MCP-224** (high, 0.4, `mcp/param_flow_sinks.yaml`, Python, `tool_param_reaches_reflect_call`). The `reflect_call` sink is read through its own predicate, not `tool_source_reaches_sink`: an old build rejects an unknown sink value and fails to load the pack, while an unknown predicate is skipped with META-005. The fixture holds **460** rules (re-derive). CI-008 is not built (see CHANGELOG). Rulebook docs extend `docs/Policy/{claude_skill/skill_bundled_content,mcp/param_flow_sinks}.md`.
+> **Static batch 7 (2026-11-27, `schema_version` 51 -> 53, provisional; +7 rules):** taint sources `secret_env`, `llm_output`, `handler_param` and sinks `return_value`, `log_print`, `memory_write`, `claude_resume` on the batch 6 pass (`analysis/taint*.go`, `taint_repo.go`); `tool_source_reaches_sink` is unchanged. Predicates `tool_flow_reaches_sink`, `repo_source_reaches_sink` (`RepoInventory.RepoFlows`), `skill_bundled_script_prints_secret` (`BundledFile.PrintsSecret`). **MCP-218** (high, held in batch 6; receiver names sandbox, interpreter, kernel, executor, runner are not SQL), **MCP-221** / **MCP-222** (medium), **MCP-223** (medium) in `mcp/param_flow_sinks.yaml` and `mcp/secret_and_memory_flows.yaml`, **RAW-003** (`raw_llm_sdk/model_output_sinks.yaml`), **CSDK-209** (`claude_sdk/session_resume.yaml`), **CSKILL-094** (`claude_skill/skill_script_output.yaml`). 52 is held by static batch 8. Not built: SCOPE-007 (one paper). The fixture holds **458** rules (445 + 7 + the 6 of static batch 8; re-derive). Rulebook docs under `docs/Policy/` with the same file names.
+>
+> **Static batch 8 (2026-11-27, `schema_version` 51 -> 52, provisional; +6 rules):** agent scope **OAI-212**, **ADK-204**, **LC-206**, **PYD-204** (high, 0.4, `<pack>/consequential_tool_gate.yaml`) over `agent_consequential_tool_ungated`, which reads `ToolDef.Effects` and `ToolDef.BodyGates` stamped by `rules.AttachToolEffects`; repo scope **CI-006** (high, 0.5, `repo_agent_code_approves_prs`, `ProjectConfigFacts.AgentPRSelfApproval`) and **CI-007** (high, 0.4, `repo_codeowners_gap`, `CIWorkflowFacts.CodeownersGap`, `ScanManifest.CodeownersFiles`) in `ci/agent_pr_controls.yaml`. 51 is held by static batch 6 on its own branch; whichever merges second renumbers. CI-007 changes the claim of planning rows CI-009/CI-010 (repo files only) and its wording needs the owners' approval. Not built: MCP-222, CREW-204, SCOPE-023, SCOPE-012, SCOPE-005. The fixture holds **444** rules (438 + 6; re-derive). Rulebook docs: `docs/Policy/{openai_sdk,google_adk,langchain,pydantic_ai}/consequential_tool_gate.md`, `docs/Policy/ci/agent_pr_controls.md`.
+> **Static batch 6 (2026-11-27, `schema_version` 50 -> 51; +7 rules):** the one-function taint pass (`analysis/taint*.go`, `ToolDef.TaintFlows`, predicate `tool_source_reaches_sink`) and **MCP-215** / **MCP-219** (high), **MCP-216** / **MCP-220** (critical), **MCP-217** (high) in `mcp/param_flow_sinks.yaml`, **LC-204** (high) and **LC-205** (medium) in `langchain/param_flow_sinks.yaml`. The source is a tool parameter; no cross-function, class-state or container-element flow. MCP-218 (SQL) is held. The fixture holds **445** rules (438 + 7; re-derive). Rulebook docs: `docs/Policy/mcp/param_flow_sinks.md`, `docs/Policy/langchain/param_flow_sinks.md`.
+>
+> **Static batch 5 (2026-11-26, `schema_version` 49 -> 50, provisional; +4 rules):** **AGCFG-022** (high, 0.4, `repo_guidance_text_matches`) and **AGCFG-023** (high, 0.4, `repo_guidance_directs_unverified_install`) in `agent_config/guidance_instructions.yaml` and `guidance_install.yaml`; **OBS-015** (medium, 0.45) and **OBS-016** (medium, 0.4) in `observability/trace_identity.yaml` over `repo_judge_model_floating_alias`, `repo_otel_span_attrs_missing` and `repo_has_consequential_tool`. The OBS rules fire only when OpenTelemetry is the one tracing setup the scan sees. `repo_otel_span_attrs_missing` accepts only names in `analysis.SpanAttrKeys` (the OpenTelemetry GenAI names plus the `trustabl.*` keys of the labels spec); an approval identifier has no defined name and is not checked. 48 is static batch 2 and 49 is static batch 4, both merged. Not built: OBS-017 (waits on the `trustabl.authz.*` decision). The fixture holds **438** rules (434 + 4; re-derive). Rulebook docs: `docs/Policy/agent_config/guidance_instructions.md`, `guidance_install.md`, `docs/Policy/observability/trace_identity.md`.
+> **Static batch 2 (2026-11-26, `schema_version` 47 -> 48, provisional; +13 rules):** repo-scope **MCP-204** / **205** / **206** / **207** / **208** / **209** / **210** over `repo_mcp_prefix_containment_unsafe`,
+> `repo_mcp_stdio_client_nonliteral_command`, `repo_mcp_server_bearer_without_audience`, `repo_mcp_client_opens_server_url`, `repo_mcp_server_shares_transport`, `repo_mcp_server_dns_rebinding_disabled` and
+> `repo_mcp_server_installs_package_from_input`, all reading `RepoInventory.MCPCode` (`models.MCPCodeFact`, built by `analysis.DiscoverMCPCode` in `analysis/mcp_code.go`; test paths are skipped and comments are blanked
+> before any credit search). Agent scope: **OAI-204** over `agent_handoff_missing_input_filter` (`AgentDef.HandoffInputs`, `RepoInventory.HandoffInputFilterConfigured`, `analysis/handoff_inputs.go`) and
+> **OAI-205** / **LC-203** / **CREW-203** / **ADK-203** / **PYD-203** over `agent_tools_match` (`approval_token_tools.yaml` in each pack). Pack files: `mcp/path_prefix_containment.yaml`, `client_launch.yaml`,
+> `server_auth_transport.yaml`, `package_install.yaml`, `openai_sdk/handoff_input_filter.yaml`. The fixture holds **429** rules (416 + 13; re-derive). Rulebook docs under `docs/Policy/` with the same file names.
+> Source checks narrowed three rules (Python part of MCP-036, pip and uv part of MCP-057, parameter names other than `authorized_by` for SCOPE-035). Public run: 24 repositories, five rules with hits, MCP-205 narrowed after eight
+> configuration-driven client hits; zero hits for MCP-206, 208, 210, OAI-204/205, LC-203, CREW-203, ADK-203 and PYD-203, so their precision is not measured.
+>
+> **Static batch 1 (2026-11-25, `schema_version` 46 -> 47, provisional; +7 rules):** **AGCFG-017** (high, 0.6) over `repo_settings_allow_unscoped_grant`
+> (`ProjectConfigFacts.UnscopedAllow`), **AGCFG-018** (low, 0.5) over `repo_claude_settings_local_committed` (`LocalSettingsCommitted`), **MCPCFG-006** (high, 0.7)
+> over `repo_mcp_config_launches_deprecated_package` (`DeprecatedMCPLaunch`, package list `archivedMCPPackages` from the `modelcontextprotocol/servers` README),
+> and skill-scope **CSKILL-088** / **089** / **090** / **091** over `skill_bundled_script_decodes_and_executes`, `skill_bundled_script_destructive_command`,
+> `skill_bundled_file_is_opaque` and `skill_unpinned_install` (facts in `analysis/skills_content.go`; test-path files are not judged). Pack files:
+> `agent_config/unscoped_allow.yaml`, `settings_local_committed.yaml`, `mcp_client_config.yaml` (appended), `claude_skill/skill_bundled_content.yaml`,
+> `skill_unpinned_install.yaml`. The fixture holds **416** rules (409 + 7; re-derive). Rulebook docs: `docs/Policy/agent_config/unscoped_allow.md`,
+> `settings_local_committed.md`, `mcp_client_config.md`, `docs/Policy/claude_skill/skill_bundled_content.md`, `skill_unpinned_install.md`.
+> Dropped from the batch plan with reasons: CSDK-113, AGCFG-011, AGCFG-015.
+>
+> **Static batch 4 (2026-11-26, `schema_version` 48 -> 49, provisional; +5 rules, 434 in the fixture; re-derive):** **AGCFG-019** (medium, 0.4, `agent_config/mcp_client_env.yaml`; `env` hits are recorded only when the launch command is not a literal), **AGCFG-020** (medium, 0.5, `guard_warn_only.yaml`) and **AGCFG-021** (medium, 0.5, `trust_remote_code.yaml`) over the repo predicate `repo_call_kwarg_matches` (facts in `analysis/repo_call_kwargs.go`: a closed keyword table, `RepoInventory.CallKwargs`; a spec names callee or callee substring, keyword and value `environ` / `true` / `false`); **OAI-210** (medium) and **OAI-211** (low) in `openai_sdk/handoff_shell_chain.yaml` over the agent predicate `transitive_capability_exceeds_direct`. Rulebook docs: `docs/Policy/agent_config/{mcp_client_env,guard_warn_only,trust_remote_code}.md`, `docs/Policy/openai_sdk/handoff_shell_chain.md`. Dropped: CSDK-209. A new keyword for the call-site predicate needs a row in `repo_call_kwargs.go`, because only the table is recorded.
+>
+> **Static batch 3 (2026-11-25, no schema change; +9 rules, 409 in the fixture):** **CSKILL-092/093** (`claude_skill/skill_selection_and_decoding.yaml`), **MCP-211/213** (`mcp/tool_description_directives.yaml`), **MCP-212/214** (`mcp/elicitation.yaml`; needs a shell, code or write fact and no `accept` in the body), **OAI-206** (`openai_sdk/agent_tool_wiring.yaml`), **OAI-208/209** (`openai_sdk/tool_safety_overrides.yaml`). All reuse existing predicates (`skill_text_matches`, `has_description_text`, `has_body_text`, `agent_is_subagent_of_any`, `param_name_matches`). OAI-208/209 exist for the OpenAI pack and no other. The fixture holds **409** rules (re-derive). Rulebook docs under `docs/Policy/` for the five pack files.
+>
+> **MCP tool description hidden text and MCP server bind (2026-11-12, `schema_version` 45 -> 46, provisional; +3 rules):** **MCP-036** (Python) /
+> **MCP-037** (TypeScript) (medium, 0.5, pack file `mcp/tool_description_hidden_text.yaml`) over the new tool-scope predicate
+> `tool_description_has_hidden_text`, which runs `analysis.HasHiddenText` (the AGCFG-009/013 code-point test and exemptions) on `ToolDef.Description` and
+> the Python `description=` decorator kwarg; no phrase or HTML-comment marker. **MCP-203** (high, 0.6, repo scope, pack file `mcp/server_exposure.yaml`)
+> over `repo_mcp_server_binds_all_interfaces_unprotected`, backed by `RepoInventory.MCPServerBinds` (`analysis.DiscoverMCPServerBinds`): a literal wildcard host on an
+> SSE / HTTP run call of a same-file `FastMCP` / `MCPServer` variable, constructor call or one-hop same-file factory result (or the SDK v1 constructor), or on `createMcpExpressApp`, with no auth, `transport_security`,
+> `allowedHosts` or SDK auth import in the file. Variables, env lookups, default and loopback hosts, `**kwargs` and test paths are not judged; the host is never
+> stored. 46 follows main's 45 and is provisional. Not built: the `readOnlyHint` contradiction rule (backlog), "HTTP without auth",
+> uvicorn launches, TypeScript SDK v2. The fixture holds **400** rules (397 + 3; re-derive). Rulebook docs: `docs/Policy/mcp/tool_description_hidden_text.md`,
+> `server_exposure.md`.
+>
+> **Deep Agent host shell without approval (2026-11-09, `schema_version` 43 -> 44, provisional; +1 rule):** **LC-118** (high, 0.6, agent
+> scope, `langchain/deep_agent_shell.yaml`) over the new predicate `agent_deep_agent_shell_execute_ungated` and the new `applies_to` token
+> `langchain_deep_agent`. Discovery (`analysis/deepagents_agents.go`) emits one `AgentDef` (SDK `langchain`, Class `DeepAgent`) per
+> `create_deep_agent(...)` bound to `deepagents`, stamping `DeepShellBackend` and `DeepExecuteGate`. Same-file only: a factory, a lambda, a
+> backend from another module, a `HumanInTheLoopMiddleware` in `middleware=` and a subagent dict's own `interrupt_on` are not judged. No
+> Critical tier: the engine cannot link this agent to a server entrypoint. 44 follows main's 43 and is provisional. The fixture holds **394** rules (393 + 1; re-derive). Primary source: CVE-2026-77926; the grounding is in the rulebook doc
+> `docs/Policy/langchain/deep_agent_shell.md`.
+>
+> **Reasoning labels (2026-11-05, `schema_version` 41 -> 42; +2 rules):** **OBS-013** (medium, 0.6: a hand-written
+> `trustabl.cot.*` value that could be the reasoning itself) and **OBS-014** (low, 0.6: a labelled repo sets a reasoning option and no
+> span records it), new pack file `observability/reasoning.yaml`, over `repo_otel_labels_reasoning_unhashed`,
+> `repo_otel_labels_reasoning_labelled` and `repo_model_reasoning_enabled`. `OtelLabelsSignal` gains the `reasoning` and `reasoning_config`
+> kinds and `ValueUnhashed`. OBS-014 sits one rung below OBS-008 and is deliberately not gated on `repo_observability_initialized`. The key
+> names live in `trustabl-guard/docs/trustabl-otel-attributes.md` v1.5; the vendored manifest and forge's recipe stay at profile 1.0.0 until
+> the library release that has `mark_reasoning`. Paired with `agent-reliability-rules` on the branch of the same name. The fixture holds **391** rules (389 + 2; re-derive).
+> **Agent server exposure (2026-11-09, `schema_version` 42 -> 43, provisional; +2 rules):** new unconditionally-loaded
+> category `agent_server` (pack dir `agent_server/`, prefix `AGSRV-`, outside the NNN/1NN/2NN convention; registered in
+> `models.ValidCategory`, `loader.go` repo-scope applies_to, `rule_detector.go`). **AGSRV-001** (high, 0.6, `any_origin.yaml`)
+> over `repo_agent_server_allows_any_origin` (`ProjectConfigFacts.AnyOriginServer`) and **AGSRV-002** (critical, 0.7,
+> `unauthenticated_publish.yaml`) over `repo_agent_server_exposed_without_key` (`AgentServerNoKey`; needs a non-loopback `--host`, a port published on all interfaces and no session key name). Sources: CVE-2026-107858
+> (ADK Java dev server) and the VulnCheck advisory for CVE-2026-112346 (OpenHands). Spring config files only for Java; Java source
+> is not parsed (follow-up). Key names are read, values never stored. The fixture holds **393** rules (391 + 2; re-derive). Rulebook docs: `docs/Policy/agent_server/`.
+>
+> **Slash command rules, CCMD-001..003 (2026-11-11, `schema_version` 44 -> 45, provisional; +3 rules):** new `slash_command` scope
+> (`applies_to: [claude_slash_command]`, evaluator `EvaluateSlashCommand`, detectors attached with `Registry.WithSlashCommand`) and predicates
+> `slash_command_allows_unrestricted_shell`, `slash_command_model_invocable`, `slash_command_allows_unrestricted_tool`, backed by the existing
+> `SlashCommandDef` discovery and sharing grant logic with the skill predicates. **CCMD-001** (high, 0.9), **CCMD-002** (high, 0.8),
+> **CCMD-003** (medium, 0.7), pack file `claude_skill/slash_command_safety.yaml`. A scoped grant (`Bash(git status *)`,
+> `Edit(docs/**)`, `WebFetch(domain:...)`) is silent. The rules first shipped in rules #138 and were reverted in #139 with the rest of that
+> bulk reconcile (the engine had no scope then). Not scored: command findings are not a surface, so no score changes (follow-up). A
+> command under a test path is tagged test-origin by `internal/pathclass`. The fixture holds **397** rules (394 + 3; re-derive).
+> Rulebook doc: `docs/Policy/claude_skill/slash_command_safety.md`.
+>
+> **AGCFG-006 / AGCFG-012 corrections (2026-11-11, no schema change; no rule added or
+> removed):** AGCFG-006 (critical, 0.8) no longer matches `*_BASE_URL` by suffix. `.gemini/.env` judges
+> `GOOGLE_GEMINI_BASE_URL` and `GOOGLE_VERTEX_BASE_URL` (the endpoint variables Gemini CLI reads, per
+> `contentGenerator.ts`) and `.codex/config.toml` judges no endpoint key (Codex's
+> `PROJECT_LOCAL_CONFIG_DENYLIST` drops `openai_base_url`, `chatgpt_base_url`, `model_provider`,
+> `model_providers`, `profiles` and others from a project file). Secrecy contract unchanged: key names are read, values are not.
+> Follow-up: verify which tool reads `*_PROXY_COMMAND` and `GEMINI_SANDBOX*` in a Codex `config.toml`.
+> AGCFG-012 adds `env`, `sed` and `awk` prefixes (GNU manuals; the permissions page is silent on them).
+> `.gemini/.env` was not sampled in public repos. Rulebook: `docs/Policy/agent_config/preauth_execution.md`
+> and `exec_capable_allow.md`.
+>
+> **Permission bypass committed in the repo (2026-11-04, `schema_version` 40 -> 41, provisional; +2 rules):** **AGCFG-015** (high, 0.6, repo
+> scope, category `agent_config`, pack file `agent_config/script_agent_bypass.yaml`) over `repo_script_runs_agent_cli_with_bypass_flag`, backed by
+> `ProjectConfigFacts.ScriptAgentBypass`, and **AGCFG-016** (high, 0.7, pack file `agent_config/allow_all_bash.yaml`) over
+> `repo_settings_allow_all_bash`, backed by `ProjectConfigFacts.AllowAllBash`. 015 reads package.json preinstall/install/postinstall/prepare, `.husky`
+> hook files (new `ScanManifest.HuskyFiles`) and JS/TS spawn calls outside test paths (binary and flag both string literals in one call); claude, gemini,
+> codex, aider and the exact form `q chat --trust-all-tools`. **Secrecy:** the Reason names the surface, binary and flag only. Not read: named
+> scripts, Makefiles, `*.sh`, workflow run steps (CI-004 reads those on untrusted triggers only; a trusted-trigger run step is a known gap). 016 fires on bare `Bash` or `Bash(*)`
+> only, cancelled by a same-folder bare deny or ask, and judges settings files in test-fixture folders. The fixture holds **389** rules (387 + 2; re-derive).
+> Rulebook docs: `docs/Policy/agent_config/script_agent_bypass.md`, `allow_all_bash.md`.
+>
 > **Model endpoint override in project settings (2026-10-29, `schema_version` 39 -> 40, provisional; +1 rule):** **AGCFG-014** (medium, 0.5, repo
 > scope, category `agent_config`, new pack file `agent_config/model_endpoint_override.yaml`) over the new predicate
 > `repo_settings_env_redirects_model_endpoint`, backed by `ProjectConfigFacts.ModelEndpointOverride`. It flags `ANTHROPIC_BASE_URL` in the `env`
@@ -416,14 +535,14 @@ When changing a rule (add / remove / edit severity, confidence, match, text):
 > `uv tool run` / `pipx run` / `docker run` on a package or image with no exact version (docker: an `@sha256:` digest). Git, URL,
 > local-path and `$VAR` specs are not judged; a command inside the repo stays with MCPCFG-002, so the two never judge one entry.
 > Schema 29 is held by CSDK-115 on main, so this number is provisional and a later merge may renumber. The fixture holds
-> **354** rules (353 + 1; re-derive). Rulebook doc: `docs/Policy/agent_config/mcp_client_config.md`, a separate follow-up round.
+> **354** rules (353 + 1; re-derive). Rulebook doc landed: `docs/Policy/agent_config/mcp_client_config.md` in `../trustabl-rulebook`.
 > Not judged and not built: git refs, `deno` / `podman` / `yarn dlx` / `npm exec` launchers, lockfile pins.
 > **CI workflows (2026-10-19, `schema_version` 27 → 28, provisional; +5 rules):** new unconditionally-loaded category `ci` (**CI-001..005**, repo
 > scope, `applies_to: [github_actions]`) over five `repo_ci_agent_*` predicates backed by `RepoInventory.CIWorkflows`
 > (`analysis.DiscoverCIWorkflows`). The walk reads only the repo-root `.github/workflows/*.yml|yaml` (into `ScanManifest.WorkflowFiles`, not
 > `YAMLFiles`). The IDs sit outside the SDK-prefix `NNN`/`1NN`/`2NN` convention, like AGCFG. A CI rule emits one finding per step that runs an
-> offending agent, and for CI-003 one per `actions/checkout` step in that job (not one per scan). Hits carry event, action and secret names only, never a `with` / `env` / `run` value. Rulebook docs (`docs/Policy/ci/`) are a
-> separate follow-up. Built in parallel with the otel-labels correctness batch, which merged first and took 26 → 27, so this batch takes 28. The fixture holds **352** rules (347 + 5; re-derive, do not trust this figure).
+> offending agent, and for CI-003 one per `actions/checkout` step in that job (not one per scan). Hits carry event, action and secret names only, never a `with` / `env` / `run` value. Rulebook docs landed in `../trustabl-rulebook`
+> (`docs/Policy/ci/agent_hardening.md`, `docs/Policy/ci/untrusted_triggers.md`). Built in parallel with the otel-labels correctness batch, which merged first and took 26 → 27, so this batch takes 28. The fixture holds **352** rules (347 + 5; re-derive, do not trust this figure).
 >
 > **Tool-call claims for the Claude Agent SDK (2026-10-22, `schema_version` 33 → 34; +3 rules):** **CSDK-026..028** in
 > `claude_sdk/tool_call_claims.yaml`. Claude handlers take one `args` dict, so the claim is an input-schema key: discovery fills
@@ -463,7 +582,7 @@ When changing a rule (add / remove / edit severity, confidence, match, text):
 > **Limits:** one hop per edge (a helper of a helper is silent); a graph built or compiled in a factory function is not tracked; a saver
 > chosen at runtime is silent; subgraphs and the Platform exemption are inherited from LC-114; recall on real server repos is
 > **unmeasured** — the corpus has 40 run calls, none LangGraph, none server-reachable, and its findings are byte-identical before and after.
-> Rulebook rationale doc for LC-116 is a separate follow-up in `../trustabl-rulebook` (not touched here).
+> Rulebook rationale doc for LC-116 landed in `../trustabl-rulebook`: `docs/Policy/langchain/agent_safety.md`.
 >
 > **Server-entrypoint fact (2026-10-05, no schema change, stays 20; no rules, no predicates):** `RepoInventory.Entrypoints`
 > (`models.EntrypointDef`; also `ScanResult.entrypoints`) records Python FastAPI / Flask routes (`http`) and Celery / Dramatiq
@@ -572,30 +691,21 @@ When changing a rule (add / remove / edit severity, confidence, match, text):
 > in both trees, both branches cut from the rules repo's main). Re-run it before
 > pushing rather than trusting this note.
 >
-> **Rulebook gate status:** two measurements exist and are **not a trend** —
-> they ran against different packs. On 2026-09-21, `check_rulebook.py`
-> reported **97 errors** against the observability-era pack, **none** naming
-> any of the 15 observability rules; it was 50 on 2026-09-17 and 32 before
-> that. Of the 65 rule IDs those errors named, **47 did not exist** at the
-> pre-rebase base (`43da0b4` in the rules repo) — they are rules that landed
-> on main without a rationale doc, and the gate runs only in the rulebook
-> repo's CI, which is exactly how rules reach production ungrounded. One of
-> the 18 older ones is a defect that work *revealed*, not caused:
-> `docs/Policy/claude_sdk/repo.md` documents `CSDK-206` and `CSDK-207`, neither
-> of which is shipped. The Claude observability rule initially took `CSDK-206`
-> (derived from the shipped packs, which do not contain it) and was renumbered
-> to **`CSDK-208`** once the collision surfaced — a reminder that the next
-> free ID must be derived from the union of the packs **and** the rulebook. On
-> 2026-09-28 the gate reported **99 errors** against the Batch 1 pack, none
-> introduced by the four new rationale docs (the count did not move across
-> them; the 5 new rules pass COVERAGE/CONSISTENCY/PLACEMENT cleanly).
-> Re-run the gate against the merged pack rather than trusting either number.
-> Clearing the backlog is a separate, not-yet-scoped cleanup.
+> **Rulebook gate status (2026-11-06):** `check_rulebook.py --strict` against
+> rules `origin/main` (`87547a4`) reports **0 errors, 0 warnings**: 389 rules
+> in the pack, 148 rationale docs, and every shipped rule has one. Besides
+> COVERAGE / CONSISTENCY / PLACEMENT the gate now checks STRUCTURE: the
+> required template sections, each rule heading (severity and confidence), and
+> the `**Rules:**` header line. The gate runs only in the rulebook repo's CI,
+> so re-run it against the merged pack rather than trusting this number. The
+> next free rule ID must be derived from the union of the packs **and** the
+> rulebook: `CSDK-206` is now shipped, and the rulebook no longer documents
+> `CSDK-207`.
 >
-> **Run the gate with the renamed repo path:**
-> `python3 tools/check_rulebook.py --rules-repo ../agent-reliability-rules` —
-> its default is still the pre-rename `../trustabl-rules` (which is also where
-> the checkout lives on some machines).
+> **Run the gate from the rulebook repo:**
+> `python3 tools/check_rulebook.py --rules-repo <path-to-rules-checkout> --strict`.
+> Its default is still `../trustabl-rules` (or `$TRUSTABL_RULES_REPO`), which
+> is where the checkout lives on most machines.
 
 The rule-authoring contract (required fields, ID conventions, per-scope
 `applies_to` values, framing discipline) lives in

@@ -1,0 +1,39 @@
+policy:
+  id: agent_server_jwt_issuer_from_token
+  name: JWT issuer allowlist includes the token's own iss claim
+  category: agent_server
+  description: >
+    Repo-scoped rule for a TypeScript or JavaScript call to jwtVerify whose issuer option is built
+    from the iss claim of the token being verified. The pack loads for each scan, because the auth
+    code may sit outside any registered tool; the rule's own predicate does the gating. Fires once per
+    call.
+
+rules:
+  - id: MCP-232
+    title: jwtVerify accepts the issuer named by the unverified token
+    severity: high
+    confidence: 0.6
+    applies_to:
+      - agent_server
+    scope: repo
+    match:
+      repo_jwt_issuer_from_token: true
+    explanation: >
+      A jwtVerify call passes an issuer option that reads the iss claim of a value the file decoded
+      from the same token without verifying it (a name holding the result of a decode call, or a
+      decode call read directly). The advisory for @frontmcp/auth (GHSA-hvvp-67p3-j379, CVE-2026-67532,
+      published 2026-07-18, CVSS 3.1 8.1, fixed in 1.5.4) states that the code "extracts the iss
+      claim from the unverified JWT payload and appends it to the issuer allowlist passed to jose's
+      jwtVerify. This makes the issuer check a tautology", so any token signed by a configured key
+      authenticates whatever issuer it names. In 1.5.3 the issuer list is built from the configured
+      issuer plus draftPayload['iss']; in 1.5.4 the option holds the configured constraint alone.
+      Limits of this check: it reads one file at a time and the jwtVerify call with an options
+      object as its third argument. A decode result passed through a helper function, an issuer list
+      built in another function, and a claim read through a destructured name are not followed. The
+      missing audience check that the same advisory describes is not read here, because a call with no
+      audience option cannot be told apart from one that checks the claim later. Files under test
+      paths are not judged.
+    fix: >
+      Pass the configured issuer alone to jwtVerify, and validate the audience against the value the
+      server expects, rejecting a token that has no aud claim. Do not build an allowlist from a claim
+      of the token under verification.

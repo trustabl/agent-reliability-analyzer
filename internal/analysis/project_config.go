@@ -68,6 +68,37 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	// AGCFG-014: ANTHROPIC_BASE_URL in a settings env block pointing off-vendor.
 	f.ModelEndpointOverride = modelEndpointOverrideHits(manifest.RepoRoot, claude)
 
+	// AGCFG-017: interpreter prefixes and unscoped tool grants.
+	f.UnscopedAllow = unscopedAllowHits(manifest.RepoRoot, claude)
+
+	// AGCFG-018: settings.local.json present and not git-ignored.
+	f.LocalSettingsCommitted = localSettingsCommittedHits(manifest)
+
+	// AGCFG-016: a bare Bash or Bash(*) allow entry.
+	f.AllowAllBash = allowAllBashHits(manifest.RepoRoot, claude)
+
+	// AGCFG-015: committed scripts that start an agent CLI with approvals disabled.
+	f.ScriptAgentBypass = scriptAgentBypassHits(manifest)
+
+	// AGSRV-001 / AGSRV-002: agent server exposure (origins, published port).
+	f.AnyOriginServer = anyOriginServerHits(manifest)
+	f.AgentServerNoKey = agentServerNoKeyHits(manifest)
+
+	// AGCFG-022 / AGCFG-023: the sentences of the guidance files. The install
+	// check needs the dependency manifests and runs in the scanner.
+	f.GuidanceSentences = guidanceSentences(manifest)
+
+	// AGCFG-025 / AGCFG-026 (static batch 12).
+	f.ClientEndpointOverride = clientEndpointHits(manifest.RepoRoot)
+	f.GuidanceUnenforced = guidanceUnenforcedHits(manifest.RepoRoot, f.GuidanceSentences, claude)
+
+	// AGCFG-028 / AGCFG-029 / AGSRV-005 (static batch 14).
+	f.SandboxCredentialReopen = sandboxCredentialReopenHits(manifest)
+	f.HTTPHookOutsideSandboxAllowlist = httpHookOutsideAllowlistHits(manifest)
+	f.AIOSandboxPublished = aioSandboxPublishedHits(manifest)
+	// AGCFG-027 (static batch 13).
+	f.OutsideProjectFileAllow = outsideProjectFileAllowHits(manifest.RepoRoot, claude)
+
 	for _, c := range manifest.Components {
 		switch c.Kind {
 		case models.ComponentClaudeSettings, models.ComponentGeminiSettings:
@@ -98,6 +129,9 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 		}
 	}
 
+	// AGCFG-024: the YAML MCP client configs (mcp-agent, fast-agent, Continue, LibreChat, cagent).
+	f.HardcodedMCPCredential = append(f.HardcodedMCPCredential, yamlMCPCredentialHits(manifest)...)
+
 	f.MCPAutoEnable = sortHits(f.MCPAutoEnable)
 	f.RiskyHooks = sortHits(f.RiskyHooks)
 	f.TrustOverrideEnv = sortHits(f.TrustOverrideEnv)
@@ -106,6 +140,11 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.UnpinnedMCPLaunch = sortHits(f.UnpinnedMCPLaunch)
 	f.UnscopedMCPCredential = sortHits(f.UnscopedMCPCredential)
 	f.PlainHTTPMCPServer = sortHits(f.PlainHTTPMCPServer)
+	f.DeprecatedMCPLaunch = sortHits(f.DeprecatedMCPLaunch)
+	f.HardcodedMCPCredential = sortHits(f.HardcodedMCPCredential)
+	f.CodeLoadingMCPEnv = sortHits(f.CodeLoadingMCPEnv)
+	f.UnscopedAllow = sortHits(f.UnscopedAllow)
+	f.LocalSettingsCommitted = sortHits(f.LocalSettingsCommitted)
 	f.CodexRiskyHooks = sortHits(f.CodexRiskyHooks)
 	f.HiddenAgentText = sortHits(f.HiddenAgentText)
 	f.HiddenHarnessText = sortHits(f.HiddenHarnessText)
@@ -113,6 +152,16 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.UserContentFetchAllow = sortHits(f.UserContentFetchAllow)
 	f.ExecCapableAllow = sortHits(f.ExecCapableAllow)
 	f.ModelEndpointOverride = sortHits(f.ModelEndpointOverride)
+	f.AllowAllBash = sortHits(f.AllowAllBash)
+	f.ScriptAgentBypass = sortHits(f.ScriptAgentBypass)
+	f.AnyOriginServer = sortHits(f.AnyOriginServer)
+	f.AgentServerNoKey = sortHits(f.AgentServerNoKey)
+	f.ClientEndpointOverride = sortHits(f.ClientEndpointOverride)
+	f.GuidanceUnenforced = sortHits(f.GuidanceUnenforced)
+	f.SandboxCredentialReopen = sortHits(f.SandboxCredentialReopen)
+	f.HTTPHookOutsideSandboxAllowlist = sortHits(f.HTTPHookOutsideSandboxAllowlist)
+	f.AIOSandboxPublished = sortHits(f.AIOSandboxPublished)
+	f.OutsideProjectFileAllow = sortHits(f.OutsideProjectFileAllow)
 	return f
 }
 
@@ -407,6 +456,10 @@ type mcpServer struct {
 	// entries from MCPCFG-002 and MCPCFG-003. See mcp_client_scope.go for how it
 	// is read.
 	Env any `json:"env"`
+	// Headers and HTTPHeaders are the request headers of a remote server (Codex calls them
+	// http_headers). Typed any for the same reason as Env. AGCFG-024 reads them.
+	Headers     any `json:"headers" toml:"headers"`
+	HTTPHeaders any `json:"http_headers" toml:"http_headers"`
 }
 
 var launcherShells = map[string]bool{
@@ -451,7 +504,7 @@ func classifyMCPLaunch(s mcpServer) string {
 
 // mcpFileHits are the hits of one config file, one list per MCP rule.
 type mcpFileHits struct {
-	local, unpinned, scope, plainHTTP []models.ConfigHit
+	local, unpinned, scope, plainHTTP, deprecated, codeEnv, credLit []models.ConfigHit
 }
 
 // mcpHits classifies one server entry. A repo-controlled launch (MCPCFG-002)
@@ -475,6 +528,15 @@ func mcpHits(s mcpServer, path string, line int, name string) mcpFileHits {
 	if why := classifyMCPRemoteURL(s); why != "" {
 		add(&h.plainHTTP, why)
 	}
+	if why := classifyMCPDeprecated(s); why != "" {
+		add(&h.deprecated, why)
+	}
+	for _, why := range classifyMCPEnvCode(s) {
+		add(&h.codeEnv, why)
+	}
+	for _, why := range classifyMCPHeaders(s) {
+		add(&h.credLit, why)
+	}
 	return h
 }
 
@@ -483,6 +545,9 @@ func (h *mcpFileHits) merge(o mcpFileHits) {
 	h.unpinned = append(h.unpinned, o.unpinned...)
 	h.scope = append(h.scope, o.scope...)
 	h.plainHTTP = append(h.plainHTTP, o.plainHTTP...)
+	h.deprecated = append(h.deprecated, o.deprecated...)
+	h.credLit = append(h.credLit, o.credLit...)
+	h.codeEnv = append(h.codeEnv, o.codeEnv...)
 }
 
 func addMCPHits(f *models.ProjectConfigFacts, h mcpFileHits) {
@@ -490,6 +555,9 @@ func addMCPHits(f *models.ProjectConfigFacts, h mcpFileHits) {
 	f.UnpinnedMCPLaunch = append(f.UnpinnedMCPLaunch, h.unpinned...)
 	f.UnscopedMCPCredential = append(f.UnscopedMCPCredential, h.scope...)
 	f.PlainHTTPMCPServer = append(f.PlainHTTPMCPServer, h.plainHTTP...)
+	f.DeprecatedMCPLaunch = append(f.DeprecatedMCPLaunch, h.deprecated...)
+	f.HardcodedMCPCredential = append(f.HardcodedMCPCredential, h.credLit...)
+	f.CodeLoadingMCPEnv = append(f.CodeLoadingMCPEnv, h.codeEnv...)
 }
 
 func jsonMCPHits(path string, raw []byte) mcpFileHits {
@@ -520,6 +588,7 @@ func codexMCPHits(path string, raw []byte) mcpFileHits {
 	for name, s := range doc.McpServers {
 		out.merge(mcpHits(s, path, lineOfText(raw, "mcp_servers."+name), name))
 	}
+	out.codeEnv = nil // MCPCFG-007 reads the JSON client configs only
 	return out
 }
 
@@ -771,7 +840,15 @@ var envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // trustKey reports whether an env key can redirect a sandbox, proxy, endpoint,
 // or loader. full selects the wide set (.gemini/.env, .codex/config.toml);
 // the narrow set is used for a repo-root .env, where ordinary applications set
-// *_BASE_URL, NODE_OPTIONS and LD_PRELOAD legitimately.
+// NODE_OPTIONS and LD_PRELOAD legitimately.
+//
+// The endpoint variables are named, not matched by suffix: a *_BASE_URL key is
+// judged where the tool reads it. Gemini CLI reads GOOGLE_GEMINI_BASE_URL
+// and GOOGLE_VERTEX_BASE_URL (packages/core/src/core/contentGenerator.ts) and no
+// other base-URL variable. Codex ignores openai_base_url, chatgpt_base_url,
+// model_provider, model_providers, profile, profiles and the realtime base-URL
+// keys in a project-local config.toml (codex-rs/config/src/loader/mod.rs,
+// PROJECT_LOCAL_CONFIG_DENYLIST), so config.toml judges no endpoint key.
 func trustKey(key string, full bool) bool {
 	k := strings.ToUpper(key)
 	if strings.HasPrefix(k, "GEMINI_SANDBOX") || strings.HasSuffix(k, "_PROXY_COMMAND") {
@@ -780,13 +857,21 @@ func trustKey(key string, full bool) bool {
 	if !full {
 		return false
 	}
-	return strings.HasSuffix(k, "_BASE_URL") || k == "NODE_OPTIONS" || k == "LD_PRELOAD"
+	return k == "NODE_OPTIONS" || k == "LD_PRELOAD"
+}
+
+// geminiEndpointKeys are the .gemini/.env variables that change Gemini CLI's
+// model endpoint. The key name is read; the value is not.
+var geminiEndpointKeys = map[string]bool{
+	"GOOGLE_GEMINI_BASE_URL": true,
+	"GOOGLE_VERTEX_BASE_URL": true,
 }
 
 // envHits reads KEY NAMES from a dotenv file. The right-hand side of every
 // line is discarded unread.
 func envHits(path string, raw []byte) []models.ConfigHit {
 	full := path != ".env" // a repo-root .env gets the narrow key set
+	gemini := strings.HasSuffix(path, ".gemini/.env")
 	var out []models.ConfigHit
 	for i, line := range strings.Split(string(raw), "\n") {
 		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "export "))
@@ -798,7 +883,10 @@ func envHits(path string, raw []byte) []models.ConfigHit {
 			continue
 		}
 		key := strings.TrimSpace(line[:eq])
-		if !envKeyRe.MatchString(key) || !trustKey(key, full) {
+		if !envKeyRe.MatchString(key) {
+			continue
+		}
+		if !trustKey(key, full) && !(gemini && geminiEndpointKeys[strings.ToUpper(key)]) {
 			continue
 		}
 		out = append(out, hit(path, i+1, "env key "+key+" overrides sandbox, proxy, endpoint, or loader behavior"))
@@ -945,11 +1033,18 @@ func anyCovers(rules []models.PermissionRule, host string) bool {
 // run a program you name; xargs with flags is matched as an xargs command; and
 // npx runs its arguments as a command and is not a stripped wrapper. find and the
 // exec wrappers are not listed because the same page says a prefix rule cannot
-// auto-approve their exec forms.
+// auto-approve their exec forms. env, sed and awk rest on the GNU manuals (env
+// runs the command operand; sed runs a program through its e command or the
+// s///e flag; awk runs one through system() or a pipe); the permissions page does
+// not say a prefix rule prompts for these forms, and it may in ways it does not
+// describe.
 var execCapablePrefixes = map[string]string{
 	"git":   "a git prefix whose options include -c, which runs a program",
 	"xargs": "an xargs prefix, and xargs runs the command it is given",
 	"npx":   "an npx prefix, and npx runs the command it is given",
+	"env":   "an env prefix, and env runs the command it is given",
+	"sed":   "a sed prefix, and the sed e command runs a program",
+	"awk":   "an awk prefix, and awk system() and pipes run a program",
 }
 
 // execPrefixWord returns the bare command a Bash rule pattern covers when the
@@ -1022,6 +1117,50 @@ func execCapableAllowHits(root string, claude []models.ClaudeSettings) []models.
 				line = lineOfText(readConfig(root, cs.FilePath), string(enc))
 			}
 			out = append(out, hit(cs.FilePath, line, "permissions.allow entry "+r.Raw+" pre-approves "+execCapablePrefixes[word]))
+		}
+	}
+	return out
+}
+
+// ── AGCFG-016: bare Bash or Bash(*) in permissions.allow ───────────────────
+
+// isAllBash reports whether r is a bare Bash or Bash(*) rule, the two forms the
+// permissions page documents as matching all Bash commands. Bash() is not
+// documented and is not judged, so Raw is read, not the parsed Pattern.
+func isAllBash(r models.PermissionRule) bool {
+	raw := strings.TrimSpace(r.Raw)
+	return r.Tool == "Bash" && (raw == "Bash" || raw == "Bash(*)")
+}
+
+// allowAllBashHits flags a bare Bash or Bash(*) allow entry in a .claude/
+// settings file. A bare Bash or Bash(*) deny or ask rule in a settings file in
+// the same .claude/ folder cancels it; a narrower deny or ask rule does not,
+// because the allow entry still matches every other command. Settings files in
+// test-fixture folders are judged like any other.
+func allowAllBashHits(root string, claude []models.ClaudeSettings) []models.ConfigHit {
+	restrict := map[string]bool{}
+	for _, cs := range claude {
+		for _, r := range append(append([]models.PermissionRule{}, cs.Permissions.Deny...), cs.Permissions.Ask...) {
+			if isAllBash(r) {
+				restrict[path.Dir(cs.FilePath)] = true
+			}
+		}
+	}
+	var out []models.ConfigHit
+	for _, cs := range claude {
+		if restrict[path.Dir(cs.FilePath)] {
+			continue
+		}
+		for _, r := range cs.Permissions.Allow {
+			if !isAllBash(r) {
+				continue
+			}
+			line := r.Line
+			if line < 1 {
+				enc, _ := json.Marshal(r.Raw)
+				line = lineOfText(readConfig(root, cs.FilePath), string(enc))
+			}
+			out = append(out, hit(cs.FilePath, line, "permissions.allow entry "+strings.TrimSpace(r.Raw)+" approves all Bash commands"))
 		}
 	}
 	return out

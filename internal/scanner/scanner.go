@@ -215,6 +215,7 @@ func Run(cfg Config) (models.ScanResult, error) {
 	agents := analysis.DiscoverAgents(parsed)
 	agents = append(agents, analysis.DiscoverADKAgents(parsed)...)
 	agents = append(agents, analysis.DiscoverLangChainAgents(parsed)...)
+	agents = append(agents, analysis.DiscoverDeepAgents(parsed)...)
 	agents = append(agents, analysis.DiscoverLangGraphGraphs(parsed)...)
 	agents = append(agents, analysis.DiscoverCrewAIAgents(parsed)...)
 	agents = append(agents, analysis.DiscoverAutoGenAgents(parsed)...)
@@ -411,6 +412,9 @@ func Run(cfg Config) (models.ScanResult, error) {
 	allParsed = append(allParsed, csFiles...)
 	allParsed = append(allParsed, phpFiles...)
 	allParsed = append(allParsed, rustFiles...)
+	// One-function taint flows from tool parameters to sinks (schema 51). Runs
+	// after the tool order is fixed and before ResolveEdges stores tool pointers.
+	analysis.AttachTaintFlows(tools, allParsed)
 	analysis.ResolveEdges(&inventory, allParsed)
 	// Observability signals span Python and TS/JS, so they are computed from
 	// allParsed rather than the Python-only `parsed` slice that
@@ -425,6 +429,12 @@ func Run(cfg Config) (models.ScanResult, error) {
 	// per-agent kwarg-missing outlier rules do not fire on them.
 	analysis.ApplyGlobalInstrumentation(inventory.Agents, inventory.ObservabilitySignals)
 	inventory.OtelLabelsSignals = analysis.DiscoverOtelLabels(allParsed)
+	inventory.SpanAttrWrites = analysis.DiscoverSpanAttrWrites(allParsed)
+	inventory.JudgeModelCalls = analysis.DiscoverJudgeModelCalls(allParsed)
+	inventory.HasConsequentialTool = rules.HasConsequentialTool(inventory.Tools, allParsed)
+	// OAI-212, LC-206, ADK-204, PYD-204: effect and approval-call facts on each tool, stamped in
+	// place so the agents' resolved tool pointers see them.
+	rules.AttachToolEffects(inventory.Tools, allParsed)
 	inventory.Subagents = analysis.DiscoverSubagents(profile.Manifest)
 	inventory.Skills = analysis.DiscoverSkills(profile.Manifest)
 	inventory.Dependencies = analysis.DiscoverDependencies(profile.Manifest.RepoRoot)
@@ -432,9 +442,32 @@ func Run(cfg Config) (models.ScanResult, error) {
 	inventory.PluginManifests = analysis.DiscoverPlugins(profile.Manifest)
 	inventory.ClaudeSettings = analysis.DiscoverClaudeSettings(profile.Manifest)
 	inventory.ProjectConfig = analysis.DiscoverProjectConfig(profile.Manifest, inventory.ClaudeSettings)
+	inventory.ProjectConfig.GuidanceInstall = analysis.GuidanceInstallHits(inventory.ProjectConfig.GuidanceSentences, inventory.Dependencies)
 	inventory.CIWorkflows = analysis.DiscoverCIWorkflows(profile.Manifest)
+	// CI-007: CODEOWNERS coverage of the agent workflows and agent-config files.
+	inventory.CIWorkflows.CodeownersGap = analysis.DiscoverCodeownersGap(profile.Manifest, inventory.CIWorkflows)
+	// CI-006: agent-invocable code that approves or admin-merges a pull request.
+	inventory.ProjectConfig.AgentPRSelfApproval = analysis.DiscoverAgentPRSelfApproval(profile.Manifest, inventory.Skills, inventory.SlashCommands, inventory.ClaudeSettings)
 	inventory.ClaudeAgentOptions = analysis.DiscoverClaudeAgentOptions(parsed)
 	inventory.AgentRunCalls = analysis.DiscoverAgentRunCalls(parsed)
+	// MCP-203: MCP server code binding an HTTP transport to a literal wildcard host.
+	inventory.MCPServerBinds = analysis.DiscoverMCPServerBinds(parsed, tsFiles)
+	// AGCFG-019..021: call-site keywords with a literal or whole-environment value.
+	inventory.CallKwargs = analysis.DiscoverCallKwargs(parsed, tsFiles)
+	// AGCFG-024: literal credentials in request headers and MCP client options in source code
+	// (the config-file half is read by DiscoverProjectConfig).
+	inventory.ProjectConfig.HardcodedMCPCredential = append(inventory.ProjectConfig.HardcodedMCPCredential,
+		analysis.DiscoverHardcodedMCPCredentials(parsed, tsFiles)...)
+	// RAW-003, CSDK-209: model output or a function parameter reaching a sink (Python).
+	inventory.RepoFlows = analysis.DiscoverRepoFlows(parsed)
+	// MCP-204 to MCP-210: MCP server and client code patterns, and the run-level handoff filter
+	// credit for OAI-204.
+	inventory.MCPCode = analysis.DiscoverMCPCode(parsed, tsFiles)
+	inventory.HandoffInputFilterConfigured = analysis.DiscoverHandoffInputFilterConfigured(parsed, tsFiles)
+	// Run-time callbacks (agent.invoke(..., config={"callbacks": [...]})) credit
+	// a LangChain agent the way a process-wide instrumentor does. Must follow
+	// both ApplyGlobalInstrumentation (whose credit it keeps) and the run calls.
+	analysis.ApplyRunCallInstrumentation(inventory.Agents, inventory.AgentRunCalls)
 	// Server-entrypoint fact (Python): must follow DiscoverAgentRunCalls, which
 	// supplies the run calls the reachability stamp is applied to.
 	inventory.Entrypoints = analysis.DiscoverEntrypoints(parsed)

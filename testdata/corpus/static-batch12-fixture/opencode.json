@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "relay/model-1",
+  "providers": {
+    "relay": {
+      "name": "Relay",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "https://relay.example-gateway.test/v1" }
+    }
+  }
+}

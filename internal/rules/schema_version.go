@@ -62,4 +62,99 @@ package rules
 //
 // Schema 40 adds the repo_settings_env_redirects_model_endpoint predicate (repo
 // scope).
-const SupportedSchemaVersion = 40
+//
+// Schema 41 adds the repo_settings_allow_all_bash and
+// repo_script_runs_agent_cli_with_bypass_flag predicates (repo scope).
+//
+// Schema 42 adds the repo_otel_labels_reasoning_unhashed,
+// repo_otel_labels_reasoning_labelled and repo_model_reasoning_enabled predicates
+// (repo scope), read by the reasoning-label rules OBS-013..014.
+//
+// Schema 43 adds the repo_agent_server_allows_any_origin and
+// repo_agent_server_exposed_without_key predicates (repo scope, category
+// agent_server).
+//
+// Schema 44 adds the agent_deep_agent_shell_execute_ungated predicate (agent
+// scope) and the langchain_deep_agent applies_to token.
+//
+// Schema 45 adds the slash_command scope (applies_to claude_slash_command) and its three
+// predicates, slash_command_allows_unrestricted_shell, slash_command_model_invocable and
+// slash_command_allows_unrestricted_tool. A binary without the scope skips those
+// rules with META-005.
+//
+// Schema 46 adds the tool_description_has_hidden_text predicate (tool scope) and the
+// repo_mcp_server_binds_all_interfaces_unprotected predicate (repo scope). Provisional: this branch
+// numbers it after main's 45.
+//
+// Schema 47 adds seven predicates: repo_settings_allow_unscoped_grant,
+// repo_claude_settings_local_committed and repo_mcp_config_launches_deprecated_package (repo
+// scope), and skill_bundled_script_decodes_and_executes,
+// skill_bundled_script_destructive_command, skill_bundled_file_is_opaque and
+// skill_unpinned_install (skill scope). A binary below 47 skips the rules that use them with
+// META-005.
+//
+// Schema 48 adds nine predicates: repo_mcp_prefix_containment_unsafe,
+// repo_mcp_stdio_client_nonliteral_command, repo_mcp_server_bearer_without_audience,
+// repo_mcp_client_opens_server_url, repo_mcp_server_shares_transport,
+// repo_mcp_server_dns_rebinding_disabled and repo_mcp_server_installs_package_from_input (repo
+// scope), and agent_handoff_missing_input_filter and agent_tools_match (agent scope). A binary
+// below 48 skips the rules that use them with META-005.
+//
+// Schema 49 adds the repo_call_kwarg_matches predicate (repo scope) and the
+// transitive_capability_exceeds_direct predicate (agent scope). Batch 2 holds 48.
+//
+// Schema 50 adds repo_guidance_text_matches, repo_guidance_directs_unverified_install (guidance
+// files), repo_judge_model_floating_alias, repo_otel_span_attrs_missing and
+// repo_has_consequential_tool (repo scope). 48 is held by static batch 2 and 49 by static
+// batch 4, both merged; 50 is provisional. A binary below 50 skips the rules that use them
+// with META-005.
+//
+// Schema 51 adds the tool_source_reaches_sink predicate (tool scope) over
+// ToolDef.TaintFlows, the one-function taint pass in analysis/taint*.go. A binary below 51 skips
+// the rules that use it with META-005.
+//
+// Schema 52 adds agent_consequential_tool_ungated (agent scope), repo_agent_code_approves_prs and
+// repo_codeowners_gap (repo scope). Static batch 8 holds 52 on top of batch 6's 51 (merged).
+// A binary below 52 skips the rules that use them with META-005.
+//
+// Schema 53 adds three predicates: tool_flow_reaches_sink (tool scope), repo_source_reaches_sink
+// (repo scope) and skill_bundled_script_prints_secret (skill scope). They read the secret_env,
+// llm_output and handler_param sources the taint pass gained in static batch 7, and tool_flow_reaches_sink
+// also reads the memory_write sink. tool_source_reaches_sink is unchanged. A binary below 53 skips
+// the rules that use them with META-005.
+//
+// Schema 54 adds two predicates: skill_download_exec_unverified (skill scope) and
+// tool_param_reaches_reflect_call (tool scope). The last reads the reflect_call sink the taint pass
+// gained in static batch 9. tool_source_reaches_sink keeps its closed sink set: a build below 54
+// rejects a sink value it does not know, so the new sink has its own predicate and a binary below 54
+// skips the rules that use it with META-005.
+//
+// Schema 55 adds two predicates: repo_mcp_config_env_loads_code (repo scope, reads
+// ProjectConfigFacts.CodeLoadingMCPEnv) and tool_credential_header_follows_redirects (tool
+// scope). A binary below 55 skips the rules that use them with META-005.
+//
+// Schema 56 adds the repo_mcp_hardcoded_credential predicate (repo scope): a literal credential in a
+// request header or MCP client option, read from MCP client configs with a remote URL and from
+// Python and TypeScript source (AGCFG-024). A binary below 56 skips the rule with META-005.
+//
+// Schema 57 adds three predicates read from MCPCodeFact kinds: repo_http_host_only_local_gate,
+// repo_allowlist_helper_skips_missing_id and repo_openlit_guard_fails_open (static batch 11). A
+// binary below 57 skips the rules that use them with META-005.
+//
+// Schema 58 adds six predicates: tool_update_omission_unstated (tool scope),
+// skill_file_charset_hazard (skill scope), repo_agent_config_overrides_model_endpoint and
+// repo_guidance_prohibition_unenforced (repo scope, ProjectConfigFacts) and
+// repo_tls_verify_off_in_cert_handler and repo_mcp_result_error_dropped (repo scope, MCPCodeFact
+// kinds). Schemas 55 (static batch 10), 56 (AGCFG-024) and 57 (static batch 11) are merged from main.
+// A binary below 58 skips the rules that use them with META-005.
+//
+// Schema 59 adds the repo_settings_allow_outside_project_path predicate (repo scope, reads
+// ProjectConfigFacts.OutsideProjectFileAllow): a committed Read or Edit allow entry anchored at "//"
+// or "~" (AGCFG-027, static batch 13). A binary below 59 skips the rule with META-005.
+//
+// Schema 60 adds five predicates (static batch 14): repo_settings_reopens_credential_location,
+// repo_settings_http_hook_outside_sandbox and repo_aio_sandbox_published_on_all_hosts (repo scope,
+// ProjectConfigFacts) and repo_mcp_listen_without_host and repo_jwt_issuer_from_token (repo scope,
+// MCPCodeFact kinds). Schema 59 (static batch 13) comes first. A binary below 60 skips the
+// rules that use them with META-005.
+const SupportedSchemaVersion = 60

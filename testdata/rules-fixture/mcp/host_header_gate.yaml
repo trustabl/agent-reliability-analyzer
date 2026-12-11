@@ -1,0 +1,46 @@
+policy:
+  id: mcp_host_header_gate
+  name: MCP server management routes limited to local callers by the Host header
+  category: mcp
+  description: >
+    Repo-scoped rule for an HTTP server in an MCP project that limits its management routes
+    to local callers by comparing the request Host to the loopback names, with no read of the
+    peer address in the file.
+
+rules:
+  - id: MCP-228
+    title: Management routes are limited to local callers by the Host header alone
+    severity: high
+    confidence: 0.5
+    applies_to:
+      - mcp
+    scope: repo
+    match:
+      repo_http_host_only_local_gate: true
+    explanation: >
+      A function in a Starlette, FastAPI or Express file reads the request Host (request.url.hostname,
+      request.headers["host"], req.hostname, req.headers.host) and tests it against localhost,
+      127.0.0.1 and ::1, on a path that names an admin, management, internal, debug or shutdown
+      route, and the file reads no peer address (request.client, scope["client"],
+      req.socket.remoteAddress, req.ip). GitHub advisory GHSA-f8rf-rcrx-h6r9 (CVE-2026-137189,
+      published 2026-11-30, Jupyter MCP Server, fixed in 2.1.3) states that Starlette's parsed URL
+      "is built from the client-supplied Host header whenever one is present - not from the actual
+      TCP peer address", so "a single request with a forged Host: localhost header, regardless of
+      where it actually originates, passes the check". The fixed release added a check of
+      request.client next to the Host check. A Host test is a sound defense against DNS rebinding
+      from a browser; it does not tell the server where the connection came from.
+      Limits of this check: it reads Python and TypeScript or JavaScript, one file at a time, and
+      needs a starlette, fastapi or express import. A file that names a peer-address read anywhere
+      is not judged, even when that read guards another route, because the fixed release moved the
+      read into a helper that the same function calls. The path test is a read of the request path
+      in the function or a route registered with an admin-like path, and the loopback test is a
+      literal, a name bound to a set of loopback names and nothing else, or a same-file helper that uses them; a list read
+      from configuration is not seen. A proxy that sets Host, a bearer token on the route, and a bind
+      to a loopback address are not read, so the rule can fire on a route that is protected another
+      way. Files under test paths are not judged. The advisory reports the full impact for the mode
+      that runs with no token; in the token mode the health route was the one reachable.
+    fix: >
+      Check the connection's peer address as well as the Host: request.client.host in Starlette or
+      FastAPI, req.socket.remoteAddress in Express, and compare it with 127.0.0.1 and ::1. Keep the
+      Host check for DNS-rebinding protection, require a bearer token on each management route, and
+      bind the listener to a loopback address unless it must be reachable from other machines.

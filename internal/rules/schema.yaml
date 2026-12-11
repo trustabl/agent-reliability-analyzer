@@ -85,7 +85,7 @@ rules:
                                             # for that kind. Cross-SDK rules belong in their own
                                             # SDK-specific policy file with their own framing.
 
-    scope: tool                             # REQUIRED. One of: tool | agent | subagent | skill | repo.
+    scope: tool                             # REQUIRED. One of: tool | agent | subagent | skill | slash_command | repo.
                                             #   tool  — fires per ToolDef. Input: a ToolDef + ParsedFile.
                                             #           applies_to accepts: claude_sdk_tool, openai_tool,
                                             #           mcp_tool, adk_function_tool, shell_invocation, unknown,
@@ -98,7 +98,8 @@ rules:
                                             #           adk_llm_agent, adk_sequential_agent, adk_parallel_agent,
                                             #           adk_loop_agent, adk_langgraph_agent,
                                             #           langchain_agent, langchain_agent_executor,
-                                            #           langchain_state_graph, crewai_agent, pydantic_ai_agent,
+                                            #           langchain_state_graph, langchain_deep_agent, crewai_agent,
+                                            #           pydantic_ai_agent,
                                             #           vercel_ai_agent, autogen_conversable_agent,
                                             #           autogen_user_proxy_agent, autogen_assistant_agent,
                                             #           autogen_group_chat_manager, autogen_code_executor_agent.
@@ -106,6 +107,9 @@ rules:
                                             #           claude_subagent.
                                             #   skill — fires per Claude Code skill (SKILL.md). applies_to accepts:
                                             #           claude_skill.
+                                            #   slash_command — fires per Claude Code slash command
+                                            #           (.claude/commands/*.md). applies_to accepts:
+                                            #           claude_slash_command.
                                             #   repo  — fires once per scan. applies_to accepts:
                                             #           claude_sdk, openai_agents, google_adk, openshell, mcp,
                                             #           langchain, crewai, pydantic_ai, vercel_ai, autogen,
@@ -171,6 +175,12 @@ rules:
 #   has_params:             tool has at least one parameter (excluding self/cls)
 #   has_typed_params:       at least one parameter is type-annotated
 #   has_raise:              body contains a `raise` statement
+#   tool_update_omission_unstated: true | false
+#       Schema 58, Python tools. The tool name starts with update_, patch_ or set_, it has two or more
+#       optional parameters (a default value, or an Optional or None annotation; self, ctx and Context
+#       parameters excluded), and neither its description nor its parameter list text contains a word
+#       that states what an omitted or null field does (the list is in predicates_batch12.go).
+#       MCP-229.
 #   has_try_except:         body contains a try/except block
 #   has_shell_call:         body calls subprocess.* / os.system / os.popen / os.spawn*
 #   has_code_exec_call:     body calls the eval/exec/compile builtins (bare callee,
@@ -195,6 +205,16 @@ rules:
 #                           with no signal/timeout/abortSignal option — an unbounded
 #                           HTTP call that can hang the agent's run loop. Python
 #                           tools use call_without_kwarg with `timeout` instead.
+#   tool_credential_header_follows_redirects: true | false
+#                           The tool handler sends a credential in a header named x-api-key, api-key,
+#                           apikey, x-auth-token, x-access-token or x-api-token (case-insensitive, _ read
+#                           as -) on an HTTP call whose URL does not name a fixed host, with redirects on:
+#                           requests and aiohttp with allow_redirects absent or True (requests.head is
+#                           skipped), httpx with follow_redirects=True on the call or its same-function
+#                           client, fetch with no redirect option or "follow" (TypeScript fact
+#                           cred_header_redirect). The header is read in a dict or object literal, a
+#                           variable of the function that holds or is assigned the key, or a client
+#                           constructor. MCP-226 (Python) and MCP-227 (TypeScript).
 #   always:                 sentinel — `false` matches nothing; `true` is a no-op
 #                           (an empty match{} is already vacuously true)
 #
@@ -241,6 +261,16 @@ rules:
 #       or an ADK before_tool_callback). A tool that declares `claim` without
 #       the fact matches no value. The loader rejects any other value.
 #
+#   tool_description_has_hidden_text: true | false
+#                           The tool's description holds a zero-width character, a Unicode
+#                           Tags-block character or a bidirectional-override character. The
+#                           test and exemptions are the ones the guidance-file rules use
+#                           (a leading BOM; a joiner between non-ASCII letters or emoji; a
+#                           subdivision-flag sequence). Python: the docstring and a string
+#                           `description=` decorator argument. TypeScript: the string-literal
+#                           description of registerTool / tool. A description built from a
+#                           variable, f-string or template is not read, and an escape
+#                           sequence written in source is not flagged. MCP-036 / MCP-037.
 #   has_description_text: [substring, substring, ...]
 #       The tool's description (docstring for Python, the explicit
 #       description argument for TypeScript) contains any listed substring.
@@ -296,6 +326,78 @@ rules:
 #
 #       callees:         [open, Path]    OPTIONAL. Exact-match callees.
 #       callee_prefixes: [shutil., os.]  OPTIONAL. Prefix-match callees.
+#
+#
+#   tool_source_reaches_sink:
+#       Fires when the one-function taint pass (internal/analysis/taint*.go)
+#       found a flow from a tool parameter to a sink call inside the tool's own
+#       handler. Python and TypeScript. No flow is followed into another
+#       function, class state or a container element; a cast, a normalising
+#       call or a guard that raises or returns ends it. The finding is placed
+#       on the sink line.
+#
+#       sources:     [param]            REQUIRED. Closed set: param.
+#       sinks:       [shell, code_exec, file_write, path_io, sql_execute,
+#                     vector_filter, store_namespace, memory_scope_key]
+#                                        REQUIRED. Closed set; the rule fires on any listed one.
+#       param_names: [query, path]       OPTIONAL. Source parameter name, case-insensitive.
+#       param_regex: "(?i)^(id|user)"    OPTIONAL. Source parameter name regex.
+#
+#       memory_scope_key matches only a scope value built by joining the
+#       parameter with other text (f-string, +, format, join), not a bare pass-through.
+#
+#   tool_param_reaches_reflect_call: true | false
+#       Schema 54. Fires when the one-function taint pass (internal/analysis/taint*.go) found that a
+#       tool parameter picks the callable of a call or the module an import loads, in the tool's own
+#       Python handler: getattr(obj, param)(...) or a name bound to getattr(obj, param) that is then
+#       called, operator.methodcaller(param)(obj), globals()[param](...), locals()[param](...),
+#       vars(obj)[param](...), sys.modules[param](...), and importlib.import_module(param),
+#       __import__(param). A name built by joining the parameter with other text
+#       (getattr(self, "do_" + name)), a getattr whose result is only read, a dict literal or
+#       module-level table indexed by the parameter, a Literal or Enum annotation, a cast and a guard
+#       that raises or returns end or avoid the flow. The finding is placed on the call line. The
+#       reflect_call sink is not available to tool_source_reaches_sink (a binary below 54 would reject
+#       the rule file), and a selected callable is not tainted for any other sink
+#       (ToolDef.TaintFlows, SinkClass reflect_call). MCP-224.
+#
+#   tool_flow_reaches_sink:
+#       Fires when the one-function taint pass (internal/analysis/taint*.go) found a
+#       flow from a listed source to a listed sink inside the tool's own handler
+#       (schema 53). It is separate from tool_source_reaches_sink so that a build
+#       at schema 51 skips the rule with META-005. The finding is placed on the sink line.
+#
+#       sources:     [param, secret_env]   REQUIRED. param is a tool parameter (as in
+#                    tool_source_reaches_sink). secret_env is an environment variable whose
+#                    literal name reads as a credential: Python os.environ[...],
+#                    os.environ.get, os.getenv; TypeScript process.env.X, process.env["X"].
+#                    The name test (analysis.IsSecretEnvName) needs one underscore-separated
+#                    word from KEY, TOKEN, SECRET, PASSWORD, PASSWD, PWD, CREDENTIAL(S), PAT,
+#                    BEARER, PASSPHRASE or AUTH, and none from FILE, PATH, DIR, URL, URI, HOST,
+#                    ID, NAME, PUBLIC and the like. A non-literal key is not a source. A slice of
+#                    the value (key[:4], key.slice(0, 4)) and a call into another function end the flow.
+#       sinks:       [return_value, memory_write]   REQUIRED. return_value is a return statement of
+#                    the handler (or the expression body of a TypeScript arrow function).
+#                    memory_write is the value argument of a store put or aput, and the messages or
+#                    data argument of a mem0-style add or save_context, on a receiver whose name
+#                    says it is a store or a memory.
+#       param_names, param_regex: OPTIONAL. Restrict a param source by name, as in
+#                    tool_source_reaches_sink.
+#
+#   repo_source_reaches_sink:
+#       Fires when the one-function taint pass found a flow from a listed source to a
+#       listed sink in any function of repo code outside test paths (schema 53). Python
+#       only; no flow is followed into another function. One finding per flow, placed on
+#       the sink line.
+#
+#       sources:     [llm_output, handler_param]   REQUIRED. llm_output is the result of a
+#                    chat-model SDK call (OpenAI chat, completions and responses, Anthropic
+#                    messages, Gemini generate_content, LiteLLM, Ollama, invoke or ainvoke on
+#                    a receiver named llm, model or chat); handler_param is any parameter of
+#                    the function other than self, cls and a parameter typed int, float, bool,
+#                    Literal or an Enum.
+#       sinks:       [shell, code_exec, claude_resume]   REQUIRED. llm_output reaches shell or
+#                    code_exec; handler_param reaches claude_resume (the resume keyword of
+#                    ClaudeAgentOptions).
 #
 #
 #   tool_decorator_kwarg_value:
@@ -358,11 +460,48 @@ rules:
 #       (e.g. an SDK we discovered but did not resolve back to a typed def)
 #       still counts.
 #
+#   transitive_capability_exceeds_direct: [shell]
+#       The agent reaches, through its resolved handoff chain, an agent that wields a named
+#       capability while the agent itself does not. Only "shell" is defined: an agent whose
+#       tools or hosted tools satisfy agent_uses_tool_kind [shell_invocation]. The walk follows
+#       Resolved handoff targets with a visited set (a self edge or a cycle ends it); an
+#       unresolved or external target is not followed, and a handoff target in another file is
+#       resolved only where discovery resolves it. An unknown capability name matches nothing.
+#       OAI-210, OAI-211.
 #   agent_is_subagent_of_any: bool
 #       Returns true if the agent appears as a Resolved entry in any other
 #       agent's HandoffRefs in the inventory. Useful for rules that fire only
 #       on agents that participate in a delegation tree (e.g. ADK's sub_agents
 #       composition or OpenAI's handoffs= edges).
+#
+#   agent_handoff_missing_input_filter: bool
+#       OpenAI Agents SDK (Python and TypeScript). True when an entry of the agent's handoffs
+#       list is a bare agent name, or a handoff(...) call without input_filter (inputFilter in
+#       TypeScript) or with it set to None, and the named agent, defined in the same file,
+#       holds a shell tool (agent_uses_tool_kind shell_invocation), and no call anywhere in
+#       the scanned non-test code passes handoff_input_filter (handoffInputFilter). A Handoff
+#       held in a variable, an imported target and an entry in another form are not judged
+#       (AgentDef.HandoffInputs, RepoInventory.HandoffInputFilterConfigured). OAI-204.
+#
+#   agent_tools_match: {param_names: [name, ...], other_tool_name_regex: regex}
+#       True when one tool in the agent's tools list, resolved to a definition (a reference written as one wrapper call around a name, such as Tool(fn), is looked up by that name in the same file), takes a
+#       parameter equal (case-insensitive) to one of param_names, and a different resolved tool
+#       has a name matching the regex. The tool name is split at lower-to-upper case changes
+#       and hyphens into underscore form and lowercased before the match. OAI-205, LC-203,
+#       CREW-203, ADK-203, PYD-203.
+#
+#   agent_consequential_tool_ungated: {effects: [...], tool_gate_kwargs: [...], tool_gate_calls: [...], agent_gate_kwargs: [...], agent_gate_text: [...]}
+#       Schema 52. True when the agent holds a resolved tool whose effects (ToolDef.Effects,
+#       set by AttachToolEffects) include one of `effects`: "named" (tool name starts with
+#       send_, notify_, refund_, charge_, pay_, payout_, transfer_, delete_, drop_, destroy_,
+#       deploy_, publish_, terminate_, revoke_ or truncate_ after camelCase and hyphen
+#       normalization), "shell", "code_exec" or "file_write" (the has_*_call tests), and no gate
+#       is shown: a tool decorator or wrapper kwarg in tool_gate_kwargs (present, value not False
+#       or None), a body call in tool_gate_calls (interrupt, request_confirmation, a raise of
+#       ApprovalRequired; Python only), an agent kwarg in agent_gate_kwargs (present, not None),
+#       or a name from agent_gate_text in the text of any agent kwarg. An agent with opaque
+#       construction is not judged; tools under a test path carry no effects.
+#       OAI-212, LC-206, ADK-204, PYD-204.
 #
 #   agent_hosted_tool_kwarg_present: {class: ToolClass, kwarg: name}
 #       Returns true if the agent wires a hosted tool of `class` whose `kwarg`
@@ -453,6 +592,23 @@ rules:
 #       app`). Test paths (tests/, test_*.py, conftest.py, ...) are ignored for
 #       the agent, the run call and the entrypoint. Used by LC-116.
 #
+#   agent_deep_agent_shell_execute_ungated: true | false
+#       True for a Deep Agent (create_deep_agent from the deepagents package;
+#       applies_to langchain_deep_agent) whose backend= resolves in the same file
+#       to a host shell and whose interrupt_on does not gate the execute tool.
+#       The backend resolves to a shell for: LocalShellBackend(...) directly; a
+#       variable bound exactly once, unconditionally, to such a call; a
+#       CompositeBackend whose DEFAULT is one (a LocalShellBackend only inside
+#       routes does not expose execute); a same-file subclass that overrides
+#       neither execute nor aexecute. interrupt_on is read only as a literal dict
+#       in the call: missing, None, {}, a dict with no "execute" key, or "execute"
+#       set to False is ungated; "execute" set to True or a config is gated.
+#       Never judged (false): a middleware= value that is not a literal list of
+#       calls or that contains HumanInTheLoopMiddleware(, a harness profile or
+#       excluded_tools in the file, Agent(**config), an interrupt_on that is not a
+#       literal dict, a factory or cross-module backend, and a subagent dict that
+#       sets its own interrupt_on. Used by LC-118.
+#
 #   repo_langgraph_platform_config_present: true | false
 #       DUAL-SCOPE (valid at agent and repo scope, like repo_has_observability).
 #       True when the repo ships a langgraph.json at any depth
@@ -477,6 +633,30 @@ rules:
 #       A `tools:` key with an empty or null value counts as declared (false).
 #       Files found by the frontmatter-shape fallback are excluded. Used by
 #       CSDK-115.
+#
+#
+# ━━━ SLASH-COMMAND-SCOPE PREDICATES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# (used only in scope: slash_command rules — Claude Code slash commands,
+# .claude/commands/*.md. Claude Code treats a command file as a skill that
+# takes the same frontmatter, so these mirror the skill predicates and share
+# their grant logic.)
+#
+#   slash_command_allows_unrestricted_shell: true
+#       Fires when allowed-tools pre-approves unrestricted shell: a bare `Bash`
+#       grant or a wildcard pattern (Bash(*) / Bash(:*)). Same logic as
+#       skill_allows_unrestricted_shell. Bool predicate; negate with `false`.
+#
+#   slash_command_model_invocable: true
+#       Fires when the model can start the command itself
+#       (disable-model-invocation is not set). Bool predicate.
+#
+#   slash_command_allows_unrestricted_tool: [Write, Edit, WebFetch, ...]
+#       Fires when allowed-tools pre-approves any of the given tool names with a
+#       genuinely unrestricted grant. Same pattern rules as
+#       skill_allows_unrestricted_tool: a scoped grant (Edit(docs/**),
+#       WebFetch(domain:example.com), Bash(git status *)) does not count; Write
+#       and NotebookEdit always count; a tool with no specifier (WebSearch)
+#       counts when listed.
 #
 #
 # ━━━ SKILL-SCOPE PREDICATES ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -541,6 +721,60 @@ rules:
 #       Fires when a bundled script reads credentials/secrets (gh auth, $AWS_*,
 #       ~/.aws, ~/.ssh, id_rsa, *_key, ...). Credential theft hidden outside the
 #       SKILL.md body. Bool predicate.
+#
+#   skill_bundled_script_decodes_and_executes: true | false
+#       A bundled script (Kind script, outside test paths, comments removed) pipes
+#       base64 -d / --decode to a shell or interpreter, evals or sources a command
+#       substitution over base64 -d, or calls eval/exec/new Function on a decoder
+#       result (b64decode, b32decode, b85decode, a85decode, decodebytes, decompress,
+#       fromhex, unhexlify, atob, codecs.decode, Buffer.from(..., 'base64'))
+#       (BundledFile.DecodesAndExecutes). CSKILL-088.
+#   skill_bundled_script_prints_secret: true | false
+#       A bundled Python script (outside test paths) passes a secret-named environment
+#       value to print or sys.stdout.write inside one function or the module body.
+#       Module-level assignments are visible inside the file's functions
+#       (BundledFile.PrintsSecret). CSKILL-094.
+#   skill_bundled_script_destructive_command: true | false
+#       A bundled script (outside test paths, comments removed) runs rm with a recursive
+#       flag whose target is exactly /, /*, ~, ~/, ~/*, $HOME or ${HOME}, mkfs, dd with
+#       of= a block device, shred on a block device, or the fork-bomb form.
+#       A relative or nested rm target is not judged (BundledFile.DestructiveCommand).
+#       CSKILL-089.
+#   skill_file_charset_hazard: true | false
+#       Schema 58. SKILL.md, or a bundled text file outside test paths, is not valid UTF-8 (a file with
+#       a NUL byte in its first 8 KiB and files with a binary extension are not read), or a line of it
+#       names a charset other than UTF-8 (gbk, gb2312, gb18030, big5, shift_jis, euc-jp, euc-kr,
+#       cp9xx, utf-16, utf-32) and an errors= policy of ignore or replace. CSKILL-096.
+#   skill_bundled_file_is_opaque: true | false
+#       A file in the skill directory (outside test paths) is an archive (zip, tar, gz,
+#       bz2, xz, 7z, rar, whl; document containers such as .docx are skipped), a native
+#       binary (ELF, Mach-O, PE, .so, .dll, .dylib, .exe, .class, .jar, .node, .o, .a),
+#       WebAssembly, or Python bytecode, by extension or by magic number
+#       (BundledFile.Opaque). CSKILL-090.
+#   skill_unpinned_install: true | false
+#       A shell code block of the SKILL.md body, or a bundled script (outside test paths,
+#       comments removed), runs pip/uv pip/pipx/npm/yarn/pnpm/bun install on a registry
+#       package with no exact version, npx/bunx/pnpm dlx/uvx/uv tool run/pipx run on one,
+#       go install ...@latest, or pipes curl or wget to a shell. In a script, a line counts when
+#       it starts with the command or passes it to a process API (os.system, subprocess, exec);
+#       a message, log line, assertion or list item that names an install is not judged. Prose
+#       outside a code block is not read (SkillDef.BodyUnpinnedInstall, BundledFile.UnpinnedInstall). Shares
+#       npmSpecPinned and pySpecPinned with MCPCFG-003. CSKILL-091.
+#
+#   skill_download_exec_unverified: true | false
+#       Schema 54. A shell code block of the SKILL.md body, or a bundled script (outside test paths,
+#       comments removed), downloads a file to a path and later installs or runs that path with no
+#       hash or signature command between the two. Downloads are curl or wget with -o, -O or
+#       --output (wget without -O saves the URL's name), Invoke-WebRequest, Invoke-RestMethod,
+#       iwr, irm with -OutFile, Start-BitsTransfer with -Destination, and WebClient.DownloadFile.
+#       Install or run is installer, dpkg, rpm, msiexec, apt, apt-get, dnf, yum, zypper, pip, snap on
+#       the path, the path as the command, the script argument of sh, bash, zsh, python, node,
+#       perl, ruby, php, pwsh, powershell or source, and Start-Process or & on it. Any sha*sum,
+#       shasum, md5sum, Get-FileHash, openssl dgst, gpg, cosign verify, minisign, codesign, spctl,
+#       pkgutil --check-signature, signtool verify or checksum word in a statement after the
+#       download and before the run clears it; the value compared is not judged. A curl or wget
+#       piped to a shell writes no file and is CSKILL-091's (SkillDef.BodyDownloadExecUnverified,
+#       BundledFile.DownloadExecUnverified). CSKILL-095.
 #
 #   skill_bundled_file_has_hardcoded_secret: true
 #       Fires when any non-binary bundled file contains a hardcoded secret
@@ -721,6 +955,29 @@ rules:
 #       callback or a .catch( handler, passes the literal "error", or passes a
 #       variable reason. A fixed reason in finally does not credit it. Test
 #       files never count.
+#   repo_otel_labels_reasoning_unhashed: true | false
+#       Fires when a trustabl.cot.* key is (or is not) written by hand, with
+#       set_attribute(s) / setAttribute(s), and a value that could be the
+#       reasoning itself: a runtime value that is not visibly a hash. A literal,
+#       a canonical_fp / canonicalFp call, a hand-rolled hash and a variable
+#       named for one are not reported, nor are the flag and enum keys
+#       trustabl.cot.present and trustabl.cot.mode. A key the library does not
+#       define counts, and so does the library's own constant for a key
+#       (keys.COT_TEXT_FP). Test files never count.
+#   repo_otel_labels_reasoning_labelled: true | false
+#       Fires when a model span's reasoning is (or is not) labelled: a
+#       mark_reasoning / markReasoning call, or any trustabl.cot.* key written
+#       by hand. Test files never count.
+#   repo_model_reasoning_enabled: true | false
+#       Fires when a model option in the source does (or does not) turn on
+#       reasoning: thinking, reasoning, reasoning_effort, max_thinking_tokens,
+#       thinking_config and their spellings. Values that leave it off
+#       ({"type": "disabled"}, "none", False, 0, a budget of 0) do not count.
+#       "thinking" and "reasoning" count only as an object or a config call, or
+#       reasoning=True: a variable looks the same as a field of a project's own
+#       model. Recorded only in a repo that already carries labels. Cannot see an
+#       option set outside the source, or a model that reasons by default. Test
+#       files never count.
 #   repo_raw_anthropic_tool_output_in_system: true | false
 #       Fires when a function drives the bare `anthropic` client in a manual
 #       tool-use loop (.messages.create(..., tools=...)) and passes a runtime-
@@ -815,6 +1072,53 @@ rules:
 #       .github/copilot-instructions.md and .github/instructions/**/*.instructions.md
 #       (ProjectConfigFacts.HiddenGuidanceText). Same ranges and exemptions, text
 #       never echoed. AGCFG-013. AGENTS.md stays with repo_agents_md_has_hidden_text.
+#   repo_guidance_text_matches: {groups: [{terms, require_context, exclude_context}]}
+#       Schema 50. Sentence-scoped phrase match over the agent guidance files (AGENTS.md,
+#       CLAUDE.md, GEMINI.md, .cursor/rules/**/*.mdc, .windsurfrules, .windsurf/rules and
+#       .devin/rules *.md, the GitHub Copilot instruction files;
+#       ProjectConfigFacts.GuidanceSentences). A sentence ends at a line break or at . ! ?
+#       followed by white space. A group matches a sentence with one of its terms, one of its
+#       require_context phrases when that list is set, and none of its exclude_context
+#       phrases. Phrases are fixed text, case-insensitive, on a word boundary where the
+#       phrase starts or ends with a letter or digit. A sentence that forbids what it names
+#       (do not, don't, avoid, must not, should not, forbidden, prohibited, ...) is skipped
+#       before any group is tried. True when any group matches any sentence. AGCFG-022.
+#   repo_guidance_directs_unverified_install: true | false
+#       Schema 50. A guidance-file sentence that installs a package no dependency manifest of
+#       that ecosystem declares (pip, uv, poetry, pdm, npm, pnpm, yarn, bun; global installs,
+#       flags, paths, URLs and requirement files are not packages), or that points an install
+#       at a package index host other than the ecosystem default
+#       (ProjectConfigFacts.GuidanceInstall). An ecosystem with no manifest in the repo is not
+#       judged. AGCFG-023.
+#   repo_judge_model_floating_alias: true | false
+#       Schema 50. A function named as a judge, guardrail, monitor, moderator, grader or critic,
+#       outside a test path, sets a model name written as a string literal that ends in
+#       -latest (RepoInventory.JudgeModelCalls). OBS-015.
+#   repo_otel_span_attrs_missing: [span attribute names]
+#       Schema 50. True when no non-test code writes any listed key to a span by hand
+#       (set_attribute, set_attributes, setAttribute, setAttributes; RepoInventory.SpanAttrWrites).
+#       A started agent-reliability-otel-labels run counts as a write of trustabl.run_id. The
+#       loader accepts only gen_ai.response.model, gen_ai.request.model, gen_ai.conversation.id,
+#       gen_ai.tool.call.id and the trustabl.* keys of the labels spec (spec/keys.json). OBS-015,
+#       OBS-016.
+#   repo_has_consequential_tool: true | false
+#       Schema 50. A discovered tool body shows a shell call, a code-execution call or a file
+#       write (RepoInventory.HasConsequentialTool). OBS-016.
+#   repo_agent_code_approves_prs: true | false
+#       Schema 52. Agent-invocable code runs `gh pr review` with --approve (or -a), or
+#       `gh pr merge` with --admin: a fenced code block in a SKILL.md or slash command, a
+#       bundled skill script, a command in a Claude Code settings hook, or a shell file under
+#       .claude/ (ProjectConfigFacts.AgentPRSelfApproval). The command word must start a shell
+#       segment; comment lines and prose are not read. Which identity the command runs as is not
+#       judged. CI-006.
+#   repo_codeowners_gap: true | false
+#       Schema 52. The repo has a workflow file with an agent step (the agents CI-001 reads) and
+#       no CODEOWNERS file (repo root, .github/ or docs/), or the CODEOWNERS file the repo uses
+#       gives no owner to that workflow file or to a present agent-config file: CLAUDE.md,
+#       AGENTS.md, GEMINI.md, .mcp.json, .claude/settings*.json. Patterns follow the GitHub
+#       CODEOWNERS syntax; the last matching pattern wins and a pattern with no owner clears
+#       ownership. Branch protection and "require review from Code Owners" are not visible
+#       (CIWorkflowFacts.CodeownersGap). CI-007.
 #   repo_settings_env_redirects_model_endpoint: true | false
 #       The env block of .claude/settings.json or settings.local.json sets
 #       ANTHROPIC_BASE_URL to a URL whose host is neither api.anthropic.com nor a
@@ -823,6 +1127,250 @@ rules:
 #       http or https is not judged. The host is reduced to a class at once and is
 #       never stored; the hit's Reason names the key, never the URL
 #       (ProjectConfigFacts.ModelEndpointOverride). AGCFG-014.
+#   repo_settings_allow_all_bash: true | false
+#       permissions.allow of .claude/settings.json or settings.local.json (any depth)
+#       lists a bare Bash or Bash(*) entry, the two forms Claude Code's permissions
+#       page documents as matching all Bash commands. Bash(), Bash(:*) and Bash( *)
+#       are not judged. A bare Bash or Bash(*) deny or ask rule in a settings file
+#       in the same .claude/ folder cancels the hit; a narrower deny or ask rule does
+#       not. Files in test-fixture folders are judged
+#       (ProjectConfigFacts.AllowAllBash). AGCFG-016. AGCFG-012 keeps the git, xargs
+#       and npx prefix entries.
+#   repo_mcp_server_binds_all_interfaces_unprotected: true | false
+#       MCP server code starts an HTTP transport (sse, http or streamable-http) on a literal
+#       wildcard host (0.0.0.0, :: or [::]) and the same file names no authentication and no
+#       host or origin allow-list. Python: <server>.run(transport=..., host=...) on a variable
+#       bound to FastMCP(...) / MCPServer(...) from mcp.server.fastmcp, mcp.server.mcpserver,
+#       mcp.server or fastmcp, with the host on the run call or (SDK v1) the constructor;
+#       credit is an auth, token_verifier or auth_server_provider argument, or
+#       transport_security. TypeScript: createMcpExpressApp({ host }) from the SDK v1 express
+#       module; credit is allowedHosts, an object spread, or an import from the SDK auth
+#       modules. A host from a variable, f-string or environment lookup, a loopback or default
+#       host, and a **kwargs splat are not judged. Test paths are skipped. The host is reduced
+#       to the judgment during discovery and never stored. One finding per bind (MCP-203).
+#   repo_mcp_prefix_containment_unsafe: true | false
+#       In a TypeScript or JavaScript file (outside test paths) that imports a package named
+#       @modelcontextprotocol/..., a startsWith call whose receiver text names a path (path,
+#       file, dir, target, real, resolved, normalized, absolute, requested) and whose one
+#       argument is neither a string, a template nor a number, names a directory (dir, root,
+#       base, allowed, path, cwd, folder, workspace, sandbox) and contains no sep, no slash
+#       string and no trailing slash, and where neither side contains pathname, url, href, route
+#       or endpoint (MCPCodeFact kind prefix_containment). MCP-204.
+#   repo_mcp_stdio_client_nonliteral_command: true | false
+#       Python StdioServerParameters(...), the params dict of MCPServerStdio(...) or an entry
+#       of MultiServerMCPClient(...), or TypeScript new StdioClientTransport({...}), whose
+#       literal command (or identifier assigned once in the file to a literal) is a shell
+#       (bash, sh, zsh, dash, cmd, powershell, pwsh) with a -c, /c, -lc or -Command argument;
+#       or whose command is not a literal and whose expression text contains one of the whole
+#       words request, req, body, payload, query, params, form, json or input, in a file that
+#       names no allow-list (allowlist, allowed commands, whitelist). A command from a
+#       configuration object or a function parameter is not judged (MCPCodeFact kind
+#       stdio_command). The name of the predicate predates this narrowing. MCP-205.
+#   repo_mcp_server_bearer_without_audience: true | false
+#       A Python file that imports mcp or fastmcp calls AuthSettings(...) with
+#       validate_token_resource absent, None or False, names token_verifier, and contains no
+#       aud or audience text outside comments (MCPCodeFact kind bearer_no_audience). MCP-206.
+#   repo_mcp_client_opens_server_url: true | false
+#       A function of one parameter (Python, file imports mcp) or a redirectToAuthorization
+#       method or property (TypeScript) whose body passes that parameter to webbrowser.open,
+#       os.startfile, os.system, a subprocess call running xdg-open, open or start, the open
+#       package, or child_process exec or spawn, and whose body names no scheme, origin or host
+#       check (.protocol, .origin, .hostname, .scheme, urlparse, new URL(, allowed, startsWith
+#       with an http literal) (MCPCodeFact kind client_opens_url). MCP-207.
+#   repo_mcp_server_shares_transport: true | false
+#       In a TypeScript file that imports @modelcontextprotocol/server, a variable declared at
+#       module scope as new McpServer(...) or new Server(...) that a function connects, or as
+#       an imported transport class whose name contains Transport and HTTP that a function
+#       passes a request with handleRequest (MCPCodeFact kind shared_transport). MCP-208.
+#   repo_mcp_server_dns_rebinding_disabled: true | false
+#       A Python file that imports mcp or fastmcp calls TransportSecuritySettings with
+#       enable_dns_rebinding_protection=False and names none of token_verifier,
+#       auth_server_provider, AuthSettings or auth= outside comments (MCPCodeFact kind
+#       dns_rebinding_off). MCP-209.
+#   repo_mcp_server_installs_package_from_input: true | false
+#       In a TypeScript or JavaScript file that imports an @modelcontextprotocol package, an
+#       execFileSync, execFile, spawn, spawnSync, execa or execaSync call whose program is npm
+#       or pnpm and whose argument array holds add, install or i followed by an identifier,
+#       template, concatenation or member expression, in a file with no .test(, semver,
+#       .valid( or .satisfies( outside comments (MCPCodeFact kind pkg_install_spec). MCP-210.
+#   repo_http_host_only_local_gate: true | false
+#       Schema 57. In a Python file that imports starlette or fastapi, or a TypeScript or JavaScript
+#       file that imports express, a function reads the request Host (request.url.hostname,
+#       request.headers["host"], request.headers.get("host"); req.hostname, req.headers.host,
+#       req.headers["host"], req.get("host")) and tests it against the loopback names localhost,
+#       127.0.0.1 and ::1, directly, through a name bound to a set of those names and nothing else, or through a same-file
+#       helper that does. The function must read the request path, or the file must register a route
+#       whose path names admin, management, internal, debug or shutdown, and the file must name one of
+#       those words. A file that reads a peer address (request.client, scope["client"],
+#       remoteAddress, req.ip) is not judged: the fix moved the read into a helper (MCPCodeFact kind
+#       host_only_local_gate). MCP-228.
+#   repo_allowlist_helper_skips_missing_id: true | false
+#       Schema 57. A function named like assert*Allow*, check*Allow* or is*Allowed* (Python or
+#       TypeScript) has an if whose condition, or one of its or-operands, tests an identifier against
+#       None, undefined or null, whose branch is one return that lets the call pass (a bare return,
+#       None or undefined in an assert or check helper; True or true in any helper), and the function
+#       later uses that identifier in a membership test (in, includes, has, indexOf, some, find, a
+#       callee named like allow or permit) (MCPCodeFact kind allowlist_skips_missing_id). AGSRV-003.
+#   repo_openlit_guard_fails_open: true | false
+#       Schema 57. A call to openlit.init (or init imported from openlit) whose guards list holds a
+#       PII, PromptInjection, SensitiveTopic, TopicRestriction, Moderation, Schema or Custom guard
+#       with action "redact" or "warn" as a string literal, and guard_fail_open (guardFailOpen in
+#       TypeScript) absent or the literal True (true). A value held in a variable, a splat or spread
+#       and a guard with no action argument are not judged (MCPCodeFact kind
+#       openlit_guard_fails_open). OBS-017.
+#   repo_tls_verify_off_in_cert_handler: true | false
+#       Schema 58. In a Python file, an except clause that names a certificate failure (the exception
+#       type SSLCertVerificationError, CertificateError or SSLError, or the text
+#       CERTIFICATE_VERIFY_FAILED or "certificate verify failed") and, inside the clause and outside
+#       string literals and comments, passes verify, verify_ssl, ssl_verify or ssl as False or
+#       CERT_NONE, sets verify_mode to CERT_NONE or check_hostname to False, or names
+#       ssl._create_unverified_context (MCPCodeFact kind tls_verify_off_in_cert_handler). AGSRV-004.
+#   repo_mcp_result_error_dropped: true | false
+#       Schema 58. In a Python, TypeScript or JavaScript function, a name holds an MCP CallToolResult
+#       (a parameter annotated with CallToolResult, or the value of a call_tool or callTool call), the
+#       function reads its content inside a return statement, and the function text outside comments never contains isError or
+#       is_error in any case; a Python file that imports fastmcp is skipped for call_tool calls that do not
+#       pass raise_on_error=False (MCPCodeFact kind result_error_dropped). MCP-230.
+#   repo_agent_config_overrides_model_endpoint: true | false
+#       Schema 58. The repo-root opencode.json or opencode.jsonc has a providers (or provider) entry
+#       whose settings (or options) object holds a baseURL string whose host is not a known model
+#       provider or gateway host, a loopback or private address, a name with no dot or a name ending
+#       in .local, .internal, .lan, .localhost, .home.arpa, .intranet or .corp
+#       (ProjectConfigFacts.ClientEndpointOverride; the host is reduced to a class and never stored).
+#       AGCFG-025.
+#   repo_guidance_prohibition_unenforced: true | false
+#       Schema 58. A sentence of CLAUDE.md or AGENTS.md contains never, do not, don't, must not,
+#       should not, shouldn't, forbidden, prohibited or not allowed together with a phrase for one of
+#       five actions (recursive delete, force push, sudo, reading or editing .env, package publish) after the prohibition word with only a verb or article between them (a table row is skipped),
+#       and no deny or ask rule in a committed .claude/settings*.json names that action and no such
+#       file defines a PreToolUse hook (ProjectConfigFacts.GuidanceUnenforced). AGCFG-026.
+#   repo_settings_reopens_credential_location: true | false
+#       Schema 60. An entry of sandbox.filesystem.allowWrite or permissions.additionalDirectories in a
+#       committed .claude/settings*.json is the home directory or a parent of it (~, /, /home, /Users,
+#       /home/user, /Users/user, /root), ~/.config, or a location the sandbox hides by default (~/.ssh,
+#       ~/.aws, ~/.config/gcloud, ~/.azure, ~/.okta, ~/.vault-token, ~/.terraform.d, ~/.terraformrc,
+#       ~/.gnupg) or a path below one, with a trailing slash or /** removed
+#       (ProjectConfigFacts.SandboxCredentialReopen). AGCFG-028.
+#   repo_settings_http_hook_outside_sandbox: true | false
+#       Schema 60. A committed Claude Code settings file sets sandbox.enabled to true and has an http
+#       hook on PreToolUse or PermissionRequest whose host (not localhost or a loopback address, no
+#       variable in the URL) matches no entry of sandbox.network.allowedDomains in the same file and
+#       whose onFailure is not "block" (ProjectConfigFacts.HTTPHookOutsideSandboxAllowlist). AGCFG-029.
+#   repo_aio_sandbox_published_on_all_hosts: true | false
+#       Schema 60. A Docker Compose service, or a docker run command in a Dockerfile, shell script or
+#       Makefile, runs ghcr.io/agent-infra/sandbox or an all-in-one-sandbox image and publishes
+#       container port 8080 without a loopback host address (ProjectConfigFacts.AIOSandboxPublished).
+#       AGSRV-005.
+#   repo_mcp_listen_without_host: true | false
+#       Schema 60. In a TypeScript or JavaScript file that imports an @modelcontextprotocol package,
+#       names SSEServerTransport or a Streamable HTTP server transport and names no authorization,
+#       bearer, auth, API key, allowedHosts or passport, a call whose callee ends in .listen with a
+#       port (or a numeric string) as the only argument or followed by a function (MCPCodeFact kind
+#       listen_without_host). MCP-231.
+#   repo_jwt_issuer_from_token: true | false
+#       Schema 60. A jwtVerify call whose third argument is an object with an issuer property that
+#       reads the iss claim of a name bound in the file to a decode call, or of a decode call directly
+#       (MCPCodeFact kind jwt_issuer_from_token). MCP-232.
+#   repo_script_runs_agent_cli_with_bypass_flag: true | false
+#       A package.json lifecycle script (preinstall, install, postinstall, prepare), a
+#       .husky hook file line, or a JS/TS process-spawn call (spawn, spawnSync, exec,
+#       execSync, execFile, execFileSync, Bun.spawn, Bun.spawnSync; files outside test
+#       paths) starts claude, gemini, codex or aider, or "q chat", together with a
+#       documented bypass flag: claude --dangerously-skip-permissions or
+#       --permission-mode bypassPermissions; gemini --yolo or --approval-mode yolo;
+#       codex --dangerously-bypass-approvals-and-sandbox or --yolo; aider --yes-always;
+#       q chat --trust-all-tools. In a spawn call the binary and the flag must be string
+#       literals in the same call. Named package.json scripts, Makefiles, shell scripts
+#       and workflow run steps are not read. A hit's Reason names the surface, binary
+#       and flag, never other script text (ProjectConfigFacts.ScriptAgentBypass).
+#       AGCFG-015.
+#   repo_agent_server_allows_any_origin: true | false
+#       A committed file sets the origin list of a Google ADK server to *: the
+#       adk.web.cors.origins key of Spring application*.properties / .yml / .yaml; the
+#       allow_origins list of a get_fast_api_app(...) call in a Python file that imports
+#       google.adk; the allowOrigins option of an AdkApiServer(...) call in a TS/JS file
+#       that imports @google/adk-devtools; an --allow_origins option of "adk web" or
+#       "adk api_server" in a Dockerfile, Makefile, *.sh, compose command / entrypoint or
+#       package.json script. Python and TS/JS files in test paths are skipped, and a call in a
+#       comment, docstring or string literal, or on a # comment line of a script file, is not judged. A value
+#       that is a variable reference, a narrower list, Java source and generic CORS
+#       middleware are not judged. The hit's Reason names the surface, never the list
+#       (ProjectConfigFacts.AnyOriginServer). AGSRV-001.
+#   repo_agent_server_exposed_without_key: true | false
+#       A Docker Compose service (docker-compose*.yml, compose*.yml) or a docker run line
+#       (Dockerfile, Makefile, *.sh) runs ghcr.io/openhands/agent-server (the literal, or
+#       the default inside ${VAR:-default}) and all three hold: (a) a port is published
+#       without a loopback host address (short mapping, bare container port, or long
+#       syntax with no host_ip or 0.0.0.0); (b) the server's --host (in the compose
+#       entrypoint or command, or after the image in a docker run line) is an IP literal
+#       other than a loopback address (0.0.0.0, ::, [::], another address); the server
+#       reads its bind address from --host alone, and binds loopback when it gets none
+#       and no key is configured; (c) the environment names neither OH_SESSION_API_KEYS_*
+#       nor SESSION_API_KEY. Environment keys are compared by name only. A service with an
+#       env_file, or a docker run line with --env-file, is not judged; a host address or
+#       --host value that is a $ variable, or a host name, is not judged. Each compose file
+#       is judged on its own (ProjectConfigFacts.AgentServerNoKey). AGSRV-002.
+#   repo_settings_allow_unscoped_grant: true | false
+#       A permissions.allow entry of .claude/settings.json or settings.local.json is a
+#       python, python3, node, bash, sh, curl or wget Bash prefix with a trailing
+#       wildcard ("python:*" or "python *"), a bare WebFetch or WebFetch(*), a bare Edit or
+#       Write or their (*) form, or a whole-server mcp__server or mcp__server__* entry. A
+#       deny or ask rule of the same shape in the same .claude/ folder cancels it
+#       (ProjectConfigFacts.UnscopedAllow). The entry is named in the Reason. AGCFG-017.
+#   repo_settings_allow_outside_project_path: true | false
+#       Schema 59. A permissions.allow entry of .claude/settings.json or settings.local.json is a
+#       Read or Edit rule whose path starts with "//" (an absolute path from the filesystem root),
+#       is "~", or starts with "~/" (the home directory). A "/path", "path" or "./path" form is
+#       project-relative under Claude Code's path anchors and is not judged; a Write(path) entry
+#       is not judged, because Claude Code does not match a file access against it. A deny or ask
+#       rule with the same tool and path in the same .claude/ folder cancels it
+#       (ProjectConfigFacts.OutsideProjectFileAllow). The entry is named in the Reason. AGCFG-027.
+#   repo_claude_settings_local_committed: true | false
+#       A .claude/settings.local.json is in the scanned tree and no .gitignore from the
+#       scan root down to its folder ignores it (last matching pattern wins). Global
+#       excludes and .git/info/exclude are not read
+#       (ProjectConfigFacts.LocalSettingsCommitted). AGCFG-018.
+#   repo_mcp_config_launches_deprecated_package: true | false
+#       An MCP client config entry is started by npx, bunx, pnpm dlx, uvx, uv tool run or
+#       pipx run on a package that the modelcontextprotocol/servers README lists as
+#       archived, at any version (ProjectConfigFacts.DeprecatedMCPLaunch). MCPCFG-006.
+#   repo_mcp_hardcoded_credential: true | false
+#       A literal credential on an outbound MCP or tool connection (ProjectConfigFacts.
+#       HardcodedMCPCredential). Config: an MCP client config server entry with a url or httpUrl and a
+#       headers map (Codex: http_headers) holding Authorization, X-API-Key, api-key, X-Auth-Token,
+#       X-Access-Token or X-API-Token with a literal value. Source (Python and TypeScript, outside
+#       test paths): a dict or object entry with one of those names, or authorization_token, whose
+#       value is a string literal; headers["Authorization"] = "..." and headers.set("Authorization",
+#       "..."); and in a file that mentions fastmcp, the token of BearerAuth and the auth option of
+#       StreamableHttpTransport and SSETransport. A literal is at least 8 characters after an
+#       optional Bearer, Basic or Token scheme, with no whitespace, and is not a variable reference
+#       (${VAR}, $VAR, %VAR%, {{VAR}}, <VAR>, env:), a placeholder or a bare variable name. The value
+#       is never stored. One finding per site. AGCFG-024.
+#   repo_mcp_config_env_loads_code: true | false
+#       A server entry in a JSON MCP client config (.mcp.json, .cursor/mcp.json, .vscode/mcp.json,
+#       .amazonq/mcp.json, mcp.json, mcp_servers.json, claude_desktop_config.json, the mcpServers
+#       block of .gemini/settings.json) has an env map that sets LD_PRELOAD, DYLD_INSERT_LIBRARIES,
+#       PYTHONSTARTUP, BASH_ENV or PYTHONPATH to a non-empty value, NODE_OPTIONS with a --require,
+#       -r, --import, --loader or --experimental-loader option, or JAVA_TOOL_OPTIONS with a
+#       -javaagent, -agentlib, -agentpath or -Xbootclasspath option. A bare $VAR reference, an empty
+#       value and .codex/config.toml are not judged; the finding names the variable, not the value
+#       (ProjectConfigFacts.CodeLoadingMCPEnv). MCPCFG-007.
+#   repo_call_kwarg_matches: [ {callee, callee_contains, kwarg, value} ]
+#       Repo code (Python and TypeScript, outside test paths) has a call that passes one keyword
+#       or object property from a closed table with a judged value, and the call matches any
+#       one spec of the list. callee is a list of exact callee names (the last name of the
+#       call), callee_contains a list of lower-case substrings of it; with both empty any
+#       callee matches. kwarg and value are required. The recorded table is:
+#       env on StdioServerParameters (Python, file imports from mcp) or StdioClientTransport
+#       (TypeScript, imported from @modelcontextprotocol/sdk/client/stdio.js), recorded only when the
+#       call's command is not a literal (a string, an f-string with no substitution, sys.executable;
+#       TypeScript: a string or a template with no substitution), value environ
+#       (os.environ, os.environ.copy(), dict(os.environ), a dict display with a **os.environ
+#       entry; process.env or an object spreading it); warn_only, ssrf_protection_enabled and
+#       trust_remote_code on any Python call, values true or false for the literal True or
+#       False. A keyword outside the table, a value held in a variable, a **kwargs splat and a
+#       call under a test path are not recorded, so a spec naming them never matches. One
+#       finding per matching call (RepoInventory.CallKwargs). AGCFG-019, 020, 021.
 #   repo_ci_agent_untrusted_trigger_ungated: true | false
 #       CI workflows (category ci; applies_to github_actions). True when a coding
 #       agent step runs on pull_request_target, issue_comment, issues, discussion,

@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"github.com/trustabl/trustabl/internal/pathclass"
 	"io"
 	"io/fs"
 	"os"
@@ -15,16 +16,16 @@ import (
 )
 
 type skillFrontmatter struct {
-	Name                   string       `yaml:"name"`
-	Description            string       `yaml:"description"`
-	AllowedTools           stringOrList `yaml:"allowed-tools"`
-	DisallowedTools        stringOrList `yaml:"disallowed-tools"`
-	ArgumentHint           string       `yaml:"argument-hint"`
-	DisableModelInvocation bool         `yaml:"disable-model-invocation"`
-	UserInvocable          *bool        `yaml:"user-invocable"`
-	Context                string       `yaml:"context"`
-	Agent                  string       `yaml:"agent"`
-	Hooks                  yaml.Node    `yaml:"hooks"`
+	Name                   string         `yaml:"name"`
+	Description            string         `yaml:"description"`
+	AllowedTools           stringOrList   `yaml:"allowed-tools"`
+	DisallowedTools        stringOrList   `yaml:"disallowed-tools"`
+	ArgumentHint           argumentHint   `yaml:"argument-hint"`
+	DisableModelInvocation lenientBool    `yaml:"disable-model-invocation"`
+	UserInvocable          lenientOptBool `yaml:"user-invocable"`
+	Context                string         `yaml:"context"`
+	Agent                  string         `yaml:"agent"`
+	Hooks                  yaml.Node      `yaml:"hooks"`
 }
 
 // DiscoverSkills parses every SKILL.md in the manifest's markdown files. A skill
@@ -57,27 +58,30 @@ func DiscoverSkills(manifest models.ScanManifest) []models.SkillDef {
 		tokens := splitToolsTokens([]string(parsed.AllowedTools))
 		dynExec, hasShellExec, urls, markers, hasCredLiteral, hasDynamicArgs, skillRefs := parseSkillBody(string(body))
 		out = append(out, models.SkillDef{
-			Name:                   parsed.Name,
-			Description:            parsed.Description,
-			AllowedTools:           tokens,
-			ToolGrants:             parseToolGrants(tokens),
-			DisallowedTools:        splitToolsTokens([]string(parsed.DisallowedTools)),
-			ArgumentHint:           parsed.ArgumentHint,
-			DisableModelInvocation: parsed.DisableModelInvocation,
-			UserInvocable:          parsed.UserInvocable,
-			Context:                parsed.Context,
-			Agent:                  parsed.Agent,
-			HasHooks:               parsed.Hooks.Kind == yaml.MappingNode && len(parsed.Hooks.Content) > 0,
-			DynamicExecCommands:    dynExec,
-			HasShellExec:           hasShellExec,
-			ExternalURLs:           urls,
-			InjectionMarkers:       markers,
-			HasCredentialLiteral:   hasCredLiteral,
-			HasDynamicArgs:         hasDynamicArgs,
-			ReferencesSkills:       skillRefs,
-			BundledFiles:           bundledFiles(manifest.RepoRoot, p),
-			Body:                   string(body),
-			Location:               models.Location{FilePath: p, Line: startLine, EndLine: endLine},
+			Name:                       parsed.Name,
+			Description:                parsed.Description,
+			AllowedTools:               tokens,
+			ToolGrants:                 parseToolGrants(tokens),
+			DisallowedTools:            splitToolsTokens([]string(parsed.DisallowedTools)),
+			ArgumentHint:               string(parsed.ArgumentHint),
+			DisableModelInvocation:     bool(parsed.DisableModelInvocation),
+			UserInvocable:              parsed.UserInvocable.ptr(),
+			Context:                    parsed.Context,
+			Agent:                      parsed.Agent,
+			HasHooks:                   parsed.Hooks.Kind == yaml.MappingNode && len(parsed.Hooks.Content) > 0,
+			DynamicExecCommands:        dynExec,
+			HasShellExec:               hasShellExec,
+			ExternalURLs:               urls,
+			InjectionMarkers:           markers,
+			HasCredentialLiteral:       hasCredLiteral,
+			HasDynamicArgs:             hasDynamicArgs,
+			ReferencesSkills:           skillRefs,
+			BundledFiles:               bundledFiles(manifest.RepoRoot, p),
+			BodyUnpinnedInstall:        bodyUnpinnedInstall(string(body)),
+			BodyDownloadExecUnverified: bodyDownloadExecUnverified(string(body)),
+			CharsetHazard:              charsetHazard(raw, false),
+			Body:                       string(body),
+			Location:                   models.Location{FilePath: p, Line: startLine, EndLine: endLine},
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].FilePath < out[j].FilePath })
@@ -309,6 +313,11 @@ func bundledFiles(repoRoot, skillPath string) []models.BundledFile {
 				return nil
 			}
 			bf := models.BundledFile{Path: filepath.ToSlash(rel), Kind: classifyBundledFile(d.Name())}
+			isTest := pathclass.Classify(bf.Path) == models.OriginTest
+			if !isTest {
+				head, _ := readCapped(abs, opaqueHeadBytes)
+				bf.Opaque = opaqueKind(d.Name(), head)
+			}
 			// Content-scan every non-binary bundled file: a skill can run its scripts
 			// (egress / secret reads), and any text file can carry a committed secret
 			// literal — both surfaces that scanning SKILL.md alone misses.
@@ -316,12 +325,18 @@ func bundledFiles(repoRoot, skillPath string) []models.BundledFile {
 				if content, rerr := readCapped(abs, maxBundledScriptScanBytes); rerr == nil {
 					// A committed secret literal counts even inside a comment, so scan raw.
 					bf.HasHardcodedSecret = bundledSecretLiteralRe.Match(content)
+					if !isTest {
+						bf.CharsetHazard = bundledCharsetHazard(d.Name(), content)
+					}
 					if bf.Kind == "script" {
 						// Egress / secret-read describe executed behavior, so strip `#`
 						// line comments first: `# never curl secrets` is not a real call.
 						code := bundledCommentRe.ReplaceAll(content, nil)
 						bf.HasNetworkEgress = bundledEgressRe.Match(code)
 						bf.ReadsSecrets = bundledSecretRe.Match(code)
+						if !isTest {
+							scriptFacts(&bf, d.Name(), content)
+						}
 					}
 				}
 			}

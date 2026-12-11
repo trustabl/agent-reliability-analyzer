@@ -1,0 +1,264 @@
+policy:
+  id: mcp_param_flow_sinks
+  name: MCP tool parameters that reach a dangerous call
+  category: mcp
+  description: >
+    Rules for a tool parameter that flows, inside the tool's own function, into a shell or
+    subprocess call, a file or path call, a code-execution call, or a memory scope key. The
+    flow comes from the one-function taint pass: the sole source is a parameter of the tool,
+    and no call into another function is followed.
+
+rules:
+  - id: MCP-215
+    title: MCP tool parameter reaches a subprocess, git or file call without normalization
+    severity: high
+    confidence: 0.5
+    language: python
+    applies_to:
+      - mcp_tool
+    scope: tool
+    match:
+      tool_source_reaches_sink:
+        sources: [param]
+        sinks: [shell, path_io, file_write]
+    explanation: >
+      A parameter of this MCP tool reaches an argument of a subprocess call, a GitPython
+      call or a file or path call inside the same function, through assignments,
+      f-strings, concatenation, format and a fixed list of string and path wrappers. The
+      model chooses the parameter value, so a path such as `../../home/user/.ssh/id_rsa`
+      or an extra argument for a command reaches the call. The arXiv paper "My
+      Credentials, Please: Detecting Filesystem Capability Laundering in MCP Servers at
+      Scale" (arXiv:2610.22301) studies this class, where attacker-steered arguments cause
+      a tool to access host files outside its declared contract. This rule adds the
+      subprocess and git sinks to the path-parameter check CSDK-004 makes for Claude SDK
+      tools and does not replace it. The finding sits on the sink line and the
+      explanation names the parameter.
+      Limits of this check: just the tool's own function is read. A parameter passed to a
+      helper that makes the call is not found, and a sink inside a helper is not found.
+      Class attributes, module variables, closures, and an element read from a dict or
+      list the parameter was put into are not followed. A cast to int, float or bool, a
+      Literal or Enum annotation, a `.resolve()` or `realpath` call, `shlex.quote`, and an
+      `if` test on the parameter that raises or returns end the flow; the check does not
+      confirm that the test is a real allowlist or that a resolved path is then compared
+      with a root. A custom validator is credited when the call sits in such an `if`
+      test. A wrapper outside the function that validates arguments is not seen. A tool
+      that exists to run commands or read files is flagged and may be a false positive.
+    fix: >
+      Resolve the path with `Path(...).resolve()` and check with `is_relative_to` that it
+      sits under one allowed root before any read or write. Pass command arguments as a
+      list with a fixed executable, not through a shell string, and check each value
+      against an allowlist. Remove the tool if it does not need to reach the host.
+
+  - id: MCP-216
+    title: MCP tool parameter reaches eval, exec or compile
+    severity: critical
+    confidence: 0.55
+    language: python
+    applies_to:
+      - mcp_tool
+    scope: tool
+    match:
+      tool_source_reaches_sink:
+        sources: [param]
+        sinks: [code_exec]
+    explanation: >
+      A parameter of this MCP tool reaches the code argument of `eval`, `exec` or `compile`
+      inside the same function. The model chooses the parameter value, so text the model
+      wrote, or text an attacker placed in content the model read, runs as Python in the
+      server process. GitHub advisory GHSA-w7x8-q2gp-5cgg (CVE-2026-73487) describes
+      model-generated Python that reaches execution behind a regex blocklist and is
+      exploited by prompt injection; the pack cites it for the class of model-generated
+      code reaching an execution call and for nothing more. The finding sits on the call and
+      the explanation names the parameter.
+      Limits of this check: just the tool's own function is read. A parameter passed to a
+      helper that calls `eval` is not found. A cast, a Literal or Enum annotation, and an
+      `if` test on the parameter that raises or returns end the flow; the check does not
+      judge whether such a test is a sound allowlist, and a blocklist test counts as a
+      guard. `ast.literal_eval` and `json.loads` are not sinks. Attribute and container
+      flows are not followed.
+    fix: >
+      Do not execute model-supplied text. Parse the value with `ast.literal_eval` or
+      `json.loads` when the tool needs data, map a fixed set of operation names to
+      functions when it needs behavior, or run the code in a sandbox with no network and
+      no host files.
+
+  - id: MCP-217
+    title: MCP tool builds a memory scope key from parameters by concatenation
+    severity: high
+    confidence: 0.4
+    language: python
+    applies_to:
+      - mcp_tool
+    scope: tool
+    match:
+      tool_source_reaches_sink:
+        sources: [param]
+        sinks: [memory_scope_key]
+    explanation: >
+      A parameter of this MCP tool is joined with other text (an f-string, `+`, `.format` or
+      `.join`) and passed as `user_id`, `agent_id`, `run_id`, `app_id` or `namespace` to a
+      call on a mem0 memory client. A joined scope key is ambiguous when a value can carry
+      the delimiter. GitHub advisory GHSA-5324-3w58-qpp2 (CVE-2026-116575) describes a mem0
+      session scope key built by joining `user_id`, `agent_id` and `run_id` with unescaped
+      `&` and `=`, so a caller who set just `run_id` produced the scope string of another
+      tenant. The pack cites it for that mechanism and for nothing more; the fix it
+      describes is in the library. The finding sits on the call and the explanation names
+      the parameter.
+      Limits of this check: a client is recognized when it is bound in the same file to
+      `Memory(...)`, `MemoryClient(...)`, `AsyncMemory(...)` or their variants, or its
+      name contains `mem0` or `memory`. A parameter passed alone as `user_id=param` is not
+      flagged, because no join happens. A scope key built in a helper is not seen. The check
+      does not know the delimiter rules of the library version in use, so a version that
+      has the fix is still flagged.
+    fix: >
+      Keep each identifier in its own argument and do not join them into one string. When a
+      single key is unavoidable, build it from values the server has validated against an
+      allowlist or a format, and reject values that contain the delimiter. Update the
+      library to a release that has the fix.
+
+  - id: MCP-219
+    title: TypeScript MCP tool parameter reaches a child process or file call without normalization
+    severity: high
+    confidence: 0.45
+    language: typescript
+    applies_to:
+      - mcp_tool
+    scope: tool
+    match:
+      tool_source_reaches_sink:
+        sources: [param]
+        sinks: [shell, path_io, file_write]
+    explanation: >
+      A parameter of this TypeScript MCP tool reaches an argument of a `child_process`
+      call or a file system call (`readFile`, `writeFile`, `readdir`, `createReadStream`
+      and the related calls) inside the same handler, through assignments, template
+      literals, concatenation and a fixed list of string and path wrappers. The model
+      chooses the parameter value, so a path such as `../../home/user/.ssh/id_rsa` or an
+      extra command argument reaches the call. The arXiv paper "My Credentials, Please:
+      Detecting Filesystem Capability Laundering in MCP Servers at Scale" (arXiv:2610.22301)
+      studies this class, where attacker-steered arguments cause a tool to access host
+      files outside its declared contract; the pack cites it for that class and nothing
+      more. The finding sits on the sink line and the explanation names the parameter.
+      Limits of this check: just the handler body is read. A parameter passed to another
+      function that makes the call is not found. Object properties other than the tool's
+      declared parameters, class fields and module variables are not followed. A `Number()`
+      cast, a `z.number`, `z.boolean` or `z.enum` parameter, `path.resolve`, a schema
+      `.parse` call, and an `if` test on the parameter that throws or returns end the
+      flow; the check does not confirm that a resolved path is then compared with a root.
+      Bare names such as `open` and `access` are not read unless called on `fs`.
+    fix: >
+      Resolve the path with `path.resolve` and check that the result starts with one
+      allowed root plus a separator before any read or write. Use `execFile` with a fixed
+      executable and an argument array instead of a shell string, and check each value
+      against an allowlist.
+
+  - id: MCP-220
+    title: TypeScript MCP tool parameter reaches eval or new Function
+    severity: critical
+    confidence: 0.55
+    language: typescript
+    applies_to:
+      - mcp_tool
+    scope: tool
+    match:
+      tool_source_reaches_sink:
+        sources: [param]
+        sinks: [code_exec]
+    explanation: >
+      A parameter of this TypeScript MCP tool reaches `eval`, `new Function` or a `vm`
+      run call inside the same handler. The model chooses the parameter value, so text the
+      model wrote, or text an attacker placed in content the model read, runs as
+      JavaScript in the server process. GitHub advisory GHSA-w7x8-q2gp-5cgg
+      (CVE-2026-73487) describes model-generated code that reaches execution behind a regex
+      blocklist and is exploited by prompt injection; the pack cites it for the class of
+      model-generated code reaching an execution call and for nothing more.
+      Limits of this check: just the handler body is read. A parameter passed to another
+      function that calls `eval` is not found. A `Number()` cast, a `z.number`,
+      `z.boolean` or `z.enum` parameter, a schema `.parse` call, and an `if` test on the
+      parameter that throws or returns end the flow, and the check does not judge whether
+      the test is a sound allowlist. `JSON.parse` is not a sink.
+    fix: >
+      Do not execute model-supplied text. Parse data with `JSON.parse`, map a fixed set of
+      operation names to functions when the tool needs behavior, or run the code in a
+      sandbox with no network and no host files.
+
+  - id: MCP-218
+    title: MCP tool parameter is built into SQL text passed to execute
+    severity: high
+    confidence: 0.35
+    language: python
+    applies_to:
+      - mcp_tool
+    scope: tool
+    match:
+      tool_source_reaches_sink:
+        sources: [param]
+        sinks: [sql_execute]
+    explanation: >
+      A parameter of this MCP tool is joined into the text of a statement passed to
+      `execute`, `executemany`, `executescript`, `exec_driver_sql` or `sqlalchemy.text`
+      inside the same function, through assignments, f-strings, concatenation, `%` and
+      `.format`. The model chooses the parameter value, so a value that closes a quoted
+      name and appends a second statement runs as SQL. GitHub advisory GHSA-v867-6qx2-gwmg
+      (CVE-2026-118378) describes this in a database client's MCP server: a crafted
+      `table_name` given to a `describe_table` tool closed a quoted PRAGMA argument and ran
+      stacked statements, which bypassed the mode that blocks writes and the write approval, and the
+      advisory notes that agents steered by untrusted content can supply such a value. The
+      pack cites the advisory for the class of a tool parameter placed into SQL text and for
+      nothing more; the code it describes is not Python. The finding sits on the call and
+      the explanation names the parameter.
+      Limits of this check: just the tool's own function is read. A parameter passed to a
+      helper that builds or runs the statement is not found. A value passed in the bound
+      parameters argument, as in `execute("... WHERE id = ?", (param,))`, is not a flow. The
+      method name is matched on any receiver except one whose name contains sandbox,
+      interpreter, kernel, executor or runner, so a call to `execute` on another object that
+      is not a database cursor or connection is flagged. A cast, a Literal or Enum annotation,
+      and an `if` test on the parameter that raises or returns end the flow; the check does
+      not judge whether the test is a sound allowlist of table or column names.
+    fix: >
+      Pass values as bound parameters and keep the statement text fixed. Identifiers cannot
+      be bound, so check a table or column name against an allowlist read from the schema
+      before it is placed in the statement, or quote it with the driver's identifier
+      quoting function. Open the connection with a role that can read just the tables the tool
+      needs.
+
+  - id: MCP-224
+    title: MCP tool parameter selects the attribute, method or module that is called
+    severity: high
+    confidence: 0.4
+    language: python
+    applies_to:
+      - mcp_tool
+    scope: tool
+    match:
+      tool_param_reaches_reflect_call: true
+    explanation: >
+      A parameter of this MCP tool picks which attribute, method or module the function
+      calls, inside the same function: `getattr(obj, param)(...)`, a name bound to
+      `getattr(obj, param)` that is then called, `operator.methodcaller(param)`,
+      `globals()[param](...)`, `vars(obj)[param](...)`, or `importlib.import_module(param)`
+      and `__import__(param)`. The model chooses the parameter value, so it can name any
+      callable the object or module holds, not just the ones the author meant to offer. The
+      GitHub issue agno-agi/agno#8699 and NVD record CVE-2026-119050 describe this in a
+      pandas toolkit: `getattr(pd, create_using_function)(**function_parameters)` takes both
+      the function name and its keyword arguments from the tool call, so a prompt-injected
+      model can choose `read_pickle` and deserialize a file or URL it names, or choose a
+      reader that opens a local file. The pack cites them for the class of a tool argument
+      that selects the function that is called and for nothing more. The finding sits on the
+      call and the explanation names the parameter.
+      Limits of this check: just the tool's own function is read, and Python source alone is read. A parameter
+      passed to a helper that calls `getattr` is not found. A name built by joining the
+      parameter with other text, as in `getattr(self, "do_" + name)`, is not flagged, and
+      neither is a `getattr` whose result is read and not called, a dict literal or module-level table
+      indexed by the parameter, or a call on an attribute of the selected object
+      (`getattr(a, p).run()`). A Literal or Enum annotation, a cast, and an `if` test on the
+      parameter that raises or returns end the flow; the check does not judge whether such a
+      test is a sound allowlist, and a blocklist test counts as a guard. A tool that exists
+      to dispatch to a documented set of methods is flagged and may be a false positive.
+      TypeScript handlers (`obj[param]()`, `import(param)`) are not read.
+    fix: >
+      Map a fixed set of operation names to functions, as in `OPS = {"read_csv": pd.read_csv}`
+      and `OPS[name]`, and reject any other name before the call. Declare the parameter as a
+      Literal or Enum of the allowed names, or check it against an allowlist and raise. Do not
+      pass model-chosen keyword arguments to a function that reads a path or URL, and exclude
+      deserializing readers such as `read_pickle` from the set.

@@ -1,0 +1,44 @@
+policy:
+  id: agent_server_tls_retry
+  name: TLS verification turned off after a certificate error
+  category: agent_server
+  description: >
+    Repo-scoped rule for Python code that answers a certificate verification failure by
+    repeating the request with TLS verification off. The pack loads for each scan, because
+    the code sits in client modules that need not register a tool the engine can discover;
+    the rule's own predicate does the gating. Fires once per site.
+
+rules:
+  - id: AGSRV-004
+    title: TLS verification is turned off inside the handler of a certificate error
+    severity: high
+    confidence: 0.6
+    language: python
+    applies_to:
+      - agent_server
+    scope: repo
+    match:
+      repo_tls_verify_off_in_cert_handler: true
+    explanation: >
+      An except clause names a certificate failure (the exception type SSLCertVerificationError,
+      CertificateError or SSLError, or the text CERTIFICATE_VERIFY_FAILED) and, inside the clause,
+      passes verify=False, ssl=False or CERT_NONE, sets check_hostname to False, or builds an
+      unverified context. GitHub advisory GHSA-mxwj-93g9-cc5r (published 2026-11-08, CWE-295,
+      nanobot-ai 0.1.4 through 0.4.0, fixed in 0.4.1; the advisory page shows no CVE ID) describes
+      a provider that "could retry an authenticated API request without TLS certificate or hostname
+      verification after a certificate verification failure", so that "an attacker able to intercept
+      the connection could impersonate the endpoint, obtain the bearer token and request contents,
+      or alter the response". The fixed release "keeps TLS verification enabled and does not
+      automatically retry with verification disabled". A certificate failure is the signal that
+      the peer cannot be trusted, and a retry without verification accepts that peer.
+      Limits of this check: it reads Python, one except clause at a time. The clause must name
+      the certificate failure in its type or in text inside the clause; a handler for a broad
+      exception that tests the message in an enclosing if outside the clause is not read. The
+      verification-off call must sit inside the clause itself: a helper called from the clause that
+      turns verification off is not followed. TypeScript options such as rejectUnauthorized are not
+      read. A retry that is gated on a development flag is not told apart from one that is not.
+      Files under test paths are not judged.
+    fix: >
+      Remove the retry. Let the certificate error surface, and trust a private certificate
+      authority by passing its bundle (for example through the SSL_CERT_FILE variable or a verify
+      path to the bundle) instead of turning verification off.

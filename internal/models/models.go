@@ -14,12 +14,14 @@ const (
 	ScopeRepo     Scope = "repo"
 	ScopeSubagent Scope = "subagent"
 	ScopeSkill    Scope = "skill"
+	// ScopeSlashCommand fires per .claude/commands/*.md slash command.
+	ScopeSlashCommand Scope = "slash_command"
 )
 
 // AllScopes is every rule scope this build recognizes, in a stable order. Single
 // source of truth: ValidScope checks against it and the capability descriptor
 // (trustabl capabilities) lists it. Mirrors AllLanguages / AllCategories.
-var AllScopes = []Scope{ScopeTool, ScopeAgent, ScopeRepo, ScopeSubagent, ScopeSkill}
+var AllScopes = []Scope{ScopeTool, ScopeAgent, ScopeRepo, ScopeSubagent, ScopeSkill, ScopeSlashCommand}
 
 // ValidScope reports whether s is a known scope value.
 func ValidScope(s Scope) bool {
@@ -94,6 +96,10 @@ const (
 	// events any GitHub user can cause (CI-*). Not an SDK; loads
 	// unconditionally, the rule predicate gates.
 	CategoryCI DetectorCategory = "ci"
+	// CategoryAgentServer covers how a server the repo runs for an agent is
+	// exposed to browsers and networks (AGSRV-*). Not an SDK; loads
+	// unconditionally, the rule predicate gates.
+	CategoryAgentServer DetectorCategory = "agent_server"
 )
 
 // display order. It is the single source of truth for category membership:
@@ -105,7 +111,7 @@ var AllCategories = []DetectorCategory{
 	CategoryClaudeSDK, CategoryOpenAISDK, CategoryOpenShell, CategoryGoogleADK,
 	CategoryMCP, CategoryLangChain, CategoryCrewAI, CategoryPydanticAI,
 	CategoryVercelAI, CategoryAutoGen, CategoryClaudeSkill, CategoryObservability,
-	CategoryRawLLMSDK, CategoryAgentConfig, CategoryCI,
+	CategoryRawLLMSDK, CategoryAgentConfig, CategoryCI, CategoryAgentServer,
 }
 
 // ValidCategory reports whether c is a category this build recognizes. The rule
@@ -223,6 +229,74 @@ type ToolDef struct {
 	InputKeys []string          `json:"input_keys,omitempty"`
 	Facts     map[string]string `json:"facts,omitempty"`
 	Config    map[string]string `json:"config,omitempty"` // decorator kwargs
+	// Effects lists why a tool is judged to have a consequential effect: "named" (its name
+	// starts with a send, pay, delete or deploy verb), "shell", "code_exec" or "file_write"
+	// (its body shows one). BodyGates lists the approval calls its body makes
+	// ("interrupt", "request_confirmation", "ApprovalRequired"). Both are set by
+	// rules.AttachToolEffects after discovery, are empty for a tool under a test path, and
+	// stay off the JSON report. OAI-212, LC-206, ADK-204 and PYD-204 read them.
+	Effects   []string `json:"-"`
+	BodyGates []string `json:"-"`
+	// TaintFlows are the one-function flows from a tool parameter to a sink
+	// that the taint pass found in the handler body. Empty for a tool with no
+	// flow, so scan output for such tools is unchanged.
+	TaintFlows []TaintFlow `json:"taint_flows,omitempty"`
+}
+
+// SourceKind names where a tainted value came from. Batch 6 had one kind
+// (param); batch 7 adds three. The enum exists so a source kind needs no
+// redesign of TaintFlow.
+type SourceKind string
+
+// SourceParam is a parameter of the tool function (or an input-schema key
+// read from a Claude Agent SDK handler's args dict).
+const SourceParam SourceKind = "param"
+
+// Source kinds added by batch 7 (schema 53). SourceSecretEnv is an environment
+// variable whose literal name passes the secret-name test (analysis.IsSecretEnvName).
+// SourceLLMOutput is the result of a fixed list of chat-model SDK calls.
+// SourceHandlerParam is any parameter of a function, used by rules that name a
+// kwarg sink (CSDK-209) rather than a tool.
+const (
+	SourceSecretEnv    SourceKind = "secret_env"
+	SourceLLMOutput    SourceKind = "llm_output"
+	SourceHandlerParam SourceKind = "handler_param"
+)
+
+// Sink classes a TaintFlow can end in.
+const (
+	SinkShell          = "shell"
+	SinkCodeExec       = "code_exec"
+	SinkFileWrite      = "file_write"
+	SinkPathIO         = "path_io"
+	SinkSQLExecute     = "sql_execute"
+	SinkVectorFilter   = "vector_filter"
+	SinkStoreNamespace = "store_namespace"
+	SinkMemoryScopeKey = "memory_scope_key"
+	// Sink classes added by batch 7. SinkReturnValue is a return statement of the
+	// tool function, SinkLogPrint a print or stdout write, SinkMemoryWrite the
+	// value argument of a memory or store write, SinkClaudeResume the resume
+	// keyword of ClaudeAgentOptions.
+	SinkReturnValue  = "return_value"
+	SinkLogPrint     = "log_print"
+	SinkMemoryWrite  = "memory_write"
+	SinkClaudeResume = "claude_resume"
+	// SinkReflectCall (batch 9) is a call whose target a parameter selects: getattr(obj, param)(...),
+	// operator.methodcaller(param)(obj), globals()[param](...), or import_module(param).
+	SinkReflectCall = "reflect_call"
+)
+
+// TaintFlow is one flow from a tool parameter to a sink call inside the tool's
+// own function. Via lists the source lines of the assignments the value passed
+// through, in order, capped at eight.
+type TaintFlow struct {
+	Param      string     `json:"param"`
+	SourceKind SourceKind `json:"source_kind"`
+	SourceLine int        `json:"source_line"`
+	SinkClass  string     `json:"sink_class"`
+	SinkCallee string     `json:"sink_callee"`
+	SinkLine   int        `json:"sink_line"`
+	Via        []int      `json:"via,omitempty"`
 }
 
 // FactClaimUse is the ToolDef.Facts key for how a tool uses its EBTE-style
@@ -400,12 +474,25 @@ type ScanManifest struct {
 	// repo-root .github/workflows/ (*.yml, *.yaml). Sorted. Kept apart from
 	// YAMLFiles so no existing YAMLFiles consumer sees them.
 	WorkflowFiles []string `json:"workflow_files,omitempty"`
+	// HuskyFiles holds the hook files directly under a .husky/ directory (any
+	// depth; the generated .husky/_ helper directory is left out). Sorted. Read by
+	// AGCFG-015 only.
+	HuskyFiles []string `json:"husky_files,omitempty"`
+	// PropertiesFiles holds application*.properties files at any depth. Sorted.
+	// Read by AGSRV-001 only.
+	PropertiesFiles []string `json:"properties_files,omitempty"`
+	// ServerScriptFiles holds Dockerfile*, *.dockerfile, Makefile and *.sh files at
+	// any depth. Sorted. Read by AGSRV-001 and AGSRV-002 only.
+	ServerScriptFiles []string `json:"server_script_files,omitempty"`
 	// GuidanceFiles holds the agent guidance files the walk keeps beyond the
 	// ordinary extension lists: .cursor/rules/**/*.mdc, .windsurfrules,
 	// .windsurf/rules and .devin/rules *.md, .github/copilot-instructions.md and
 	// .github/instructions/**/*.instructions.md, all at the repo root. Sorted.
 	// Kept apart from MarkdownFiles so no existing consumer sees them.
-	GuidanceFiles          []string         `json:"guidance_files,omitempty"`
+	GuidanceFiles []string `json:"guidance_files,omitempty"`
+	// CodeownersFiles holds the CODEOWNERS files GitHub reads: CODEOWNERS at the repo root,
+	// .github/CODEOWNERS and docs/CODEOWNERS. Sorted. Read by CI-007 only.
+	CodeownersFiles        []string         `json:"codeowners_files,omitempty"`
 	HasClaudeSDKDependency bool             `json:"has_claude_sdk_dependency"`
 	HasOpenShellArtifact   bool             `json:"has_openshell_artifact"`
 	Components             []AgentComponent `json:"components,omitempty"`
@@ -470,6 +557,7 @@ const (
 	VendorMLflow        ObservabilityVendor = "mlflow"
 	VendorDatadogLLMObs ObservabilityVendor = "datadog_llmobs"
 	VendorOpik          ObservabilityVendor = "opik"
+	VendorLangWatch     ObservabilityVendor = "langwatch"
 	VendorNative        ObservabilityVendor = "native"
 )
 
@@ -529,6 +617,14 @@ const (
 	// OtelLabelsAttrLiteral is a trustabl.* label key written to a span by
 	// hand (set_attribute / setAttribute), without the library.
 	OtelLabelsAttrLiteral OtelLabelsSignalKind = "attr_literal"
+	// OtelLabelsReasoning is a mark_reasoning / markReasoning call: a model
+	// span's reasoning labels written through the library.
+	OtelLabelsReasoning OtelLabelsSignalKind = "reasoning"
+	// OtelLabelsReasoningConfig is a model option that turns on reasoning
+	// (thinking, reasoning_effort and the like). Not a library fact: it is what
+	// makes a missing reasoning label worth saying, so it is recorded only in a
+	// repo already carrying labels.
+	OtelLabelsReasoningConfig OtelLabelsSignalKind = "reasoning_config"
 )
 
 // OtelLabelsSignal is one agent-reliability-otel-labels fact OBSERVED IN CODE.
@@ -557,7 +653,10 @@ type OtelLabelsSignal struct {
 	AttemptConst bool   `json:"attempt_const,omitempty"` // tool_span: attempt is an integer literal
 	SideEffect   string `json:"side_effect,omitempty"`   // tool_span: literal side_effect value
 	ExitReason   string `json:"exit_reason,omitempty"`   // run_end: literal exit_reason value
-	Key          string `json:"key,omitempty"`           // attr_literal: the trustabl.* key
+	Key          string `json:"key,omitempty"`           // attr_literal: the trustabl.* key; reasoning_config: the option's name
+	// ValueUnhashed is set on an attr_literal under trustabl.cot.* whose value
+	// could be the reasoning itself: a runtime value that is not visibly a hash.
+	ValueUnhashed bool `json:"value_unhashed,omitempty"`
 }
 
 // DepRef is one dependency declared in a repo manifest — the agent-path
@@ -651,7 +750,14 @@ type RepoInventory struct {
 	CIWorkflows        CIWorkflowFacts         `json:"ci_workflows,omitempty"`
 	AgentRunCalls      []AgentRunCallDef       `json:"agent_run_calls,omitempty"`
 	Entrypoints        []EntrypointDef         `json:"entrypoints,omitempty"`
-	SDKsDetected       []SDK                   `json:"sdks_detected"`
+	MCPServerBinds     []MCPServerBind         `json:"mcp_server_binds,omitempty"`
+	CallKwargs         []CallKwargHit          `json:"call_kwargs,omitempty"`
+	RepoFlows          []RepoFlow              `json:"repo_flows,omitempty"`
+	MCPCode            []MCPCodeFact           `json:"mcp_code,omitempty"`
+	// HandoffInputFilterConfigured is true when a RunConfig sets handoff_input_filter
+	// (handoffInputFilter in TypeScript) anywhere in the scanned code. OAI-204 reads it.
+	HandoffInputFilterConfigured bool  `json:"handoff_input_filter_configured,omitempty"`
+	SDKsDetected                 []SDK `json:"sdks_detected"`
 	// HasShellInvocations is true if any discovered ToolDef is a
 	// KindShellInvocation (a Python function whose body calls
 	// subprocess.* / os.system / os.popen). This is the "openshell" risk
@@ -671,6 +777,41 @@ type RepoInventory struct {
 	// OtelLabelsSignals are the agent-reliability-otel-labels facts OBSERVED IN
 	// CODE, sorted by (File, StartLine, Kind) for determinism.
 	OtelLabelsSignals []OtelLabelsSignal `json:"otel_labels_signals,omitempty"`
+	// SpanAttrWrites are the span attributes the code writes by hand under a key
+	// OBS-015 and OBS-016 ask about (gen_ai.response.model, gen_ai.conversation.id,
+	// gen_ai.tool.call.id and the trustabl.* keys of the labels spec), sorted by
+	// (File, StartLine, Key).
+	SpanAttrWrites []SpanAttrWrite `json:"span_attr_writes,omitempty"`
+	// JudgeModelCalls are the chat-model calls inside a function named as a judge,
+	// guardrail, monitor or moderator (OBS-015), sorted by (File, StartLine).
+	JudgeModelCalls []JudgeModelCall `json:"judge_model_calls,omitempty"`
+	// HasConsequentialTool is true when a discovered tool body shows a shell call,
+	// a code-execution call or a file write (OBS-016). Computed by the scanner.
+	HasConsequentialTool bool `json:"has_consequential_tool,omitempty"`
+}
+
+// SpanAttrWrite is one span attribute written by hand: the first argument of
+// set_attribute / setAttribute, or a key of the dict or object passed to
+// set_attributes / setAttributes. A test-path write never counts.
+type SpanAttrWrite struct {
+	Key        string   `json:"key"`
+	File       string   `json:"file"`
+	StartLine  int      `json:"start_line"`
+	Language   Language `json:"language"`
+	TestOrigin bool     `json:"test_origin,omitempty"`
+}
+
+// JudgeModelCall is a chat-model call with a literal model name inside a function
+// whose name marks it as a judge, guardrail, monitor or moderator. Floating is
+// set when the name ends in -latest.
+type JudgeModelCall struct {
+	Function   string   `json:"function"`
+	Model      string   `json:"model"`
+	Floating   bool     `json:"floating"`
+	File       string   `json:"file"`
+	StartLine  int      `json:"start_line"`
+	Language   Language `json:"language"`
+	TestOrigin bool     `json:"test_origin,omitempty"`
 }
 
 // Coverage records how thoroughly the scan actually parsed the repo's source.

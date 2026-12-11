@@ -3,6 +3,7 @@ package ingestion
 import (
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -35,7 +36,8 @@ func Recon(src *Source, onFile func(string)) (models.RepoProfile, error) {
 // obsDepNeedles maps a manifest substring to the observability vendor it
 // declares. Patterns are lowercase; manifest text is lowercased before matching.
 // Kept separate from detectSDKDeps' needles on purpose — see the ObsDep doc
-// comment for why these must not become SDKDeps.
+// comment for why these must not become SDKDeps. A pattern in
+// obsDepWholeNames matches only as a complete package name.
 var obsDepNeedles = []struct {
 	Vendor  models.ObservabilityVendor
 	Pattern string
@@ -55,6 +57,7 @@ var obsDepNeedles = []struct {
 	{models.VendorMLflow, "mlflow"},
 	{models.VendorDatadogLLMObs, "ddtrace"},
 	{models.VendorOpik, "opik"},
+	{models.VendorLangWatch, "langwatch"},
 	// Helicone is deliberately absent: it is a provider base-URL override, not
 	// an importable package, so no AST pass can ever produce a code signal for
 	// it (see DiscoverObservability). Declaring the dep here without any way
@@ -62,6 +65,11 @@ var obsDepNeedles = []struct {
 	// but never wired") on every real Helicone user with no way to clear it.
 	// Deferred until the base-URL-literal detection is implemented.
 }
+
+// obsDepWholeNames are the needles of vendors that ship other packages whose
+// names contain the needle. LangWatch's agent-testing library,
+// langwatch-scenario (PyPI) and @langwatch/scenario (npm), is not its tracing SDK.
+var obsDepWholeNames = map[string]bool{"langwatch": true}
 
 // obsDepManifests are the fixed-name root manifests the needle scan reads.
 var obsDepManifests = []string{
@@ -80,7 +88,9 @@ func detectObsDeps(root string) []models.ObsDep {
 			continue
 		}
 		for _, n := range obsDepNeedles {
-			if !strings.Contains(text, n.Pattern) {
+			whole := obsDepWholeNames[n.Pattern]
+			if whole && !containsPackageName(text, n.Pattern) ||
+				!whole && !strings.Contains(text, n.Pattern) {
 				continue
 			}
 			key := string(n.Vendor) + "@" + mfile
@@ -98,6 +108,30 @@ func detectObsDeps(root string) []models.ObsDep {
 		return out[i].Source < out[j].Source
 	})
 	return out
+}
+
+// containsPackageName reports whether name occurs in text as a complete package
+// name: not preceded or followed by a character that can be part of one, so
+// "langwatch==1.4.0" and "\"langwatch\":" match but "langwatch-scenario" and
+// "@langwatch/scenario" do not.
+func containsPackageName(text, name string) bool {
+	for i := 0; ; {
+		j := strings.Index(text[i:], name)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(name)
+		if (start == 0 || !isPackageNameByte(text[start-1])) &&
+			(end == len(text) || !isPackageNameByte(text[end])) {
+			return true
+		}
+		i = start + 1
+	}
+}
+
+func isPackageNameByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' ||
+		c == '-' || c == '_' || c == '.' || c == '@' || c == '/'
 }
 
 // readRootManifestLower reads one fixed-name root manifest and lowercases it
@@ -446,6 +480,9 @@ func Normalize(src *Source, onFile func(string)) (models.ScanManifest, error) {
 		// dropped from the manifest. Matching the OS-native `path` here was both
 		// case-sensitive and inconsistent with the rel that gets stored.
 		lower := strings.ToLower(rel)
+		if rel == "CODEOWNERS" || rel == ".github/CODEOWNERS" || rel == "docs/CODEOWNERS" {
+			manifest.CodeownersFiles = append(manifest.CodeownersFiles, rel)
+		}
 		// Only repo-root workflow files are kept from .github/. Everything else
 		// directly under it (dependabot.yml, CODEOWNERS, copilot-instructions.md)
 		// stays out of the manifest, and workflows stay out of YAMLFiles.
@@ -468,6 +505,17 @@ func Normalize(src *Source, onFile func(string)) (models.ScanManifest, error) {
 		}
 		if lower == ".windsurfrules" || (strings.HasPrefix(lower, ".cursor/rules/") && strings.HasSuffix(lower, ".mdc")) {
 			manifest.GuidanceFiles = append(manifest.GuidanceFiles, rel)
+		}
+		if isHuskyHookFile(lower) {
+			manifest.HuskyFiles = append(manifest.HuskyFiles, rel)
+		}
+		// AGSRV-001/002 inputs: Spring application properties and the files that can
+		// carry an adk or docker run command line.
+		if isApplicationPropertiesFile(lower) {
+			manifest.PropertiesFiles = append(manifest.PropertiesFiles, rel)
+		}
+		if isServerScriptFile(lower) {
+			manifest.ServerScriptFiles = append(manifest.ServerScriptFiles, rel)
 		}
 		// Harness config the pre-trust rules read: any ".env" file and the Codex
 		// project config. Kept narrow on purpose (pyproject.toml etc. are not).
@@ -520,6 +568,10 @@ func Normalize(src *Source, onFile func(string)) (models.ScanManifest, error) {
 	sort.Strings(manifest.ConfigFiles)
 	sort.Strings(manifest.WorkflowFiles)
 	sort.Strings(manifest.GuidanceFiles)
+	sort.Strings(manifest.HuskyFiles)
+	sort.Strings(manifest.CodeownersFiles)
+	sort.Strings(manifest.PropertiesFiles)
+	sort.Strings(manifest.ServerScriptFiles)
 
 	manifest.HasClaudeSDKDependency = detectClaudeSDKDependency(src.RootPath)
 	manifest.HasOpenShellArtifact = detectOpenShellArtifact(manifest.YAMLFiles, src.RootPath)
@@ -636,6 +688,29 @@ func isWindsurfRuleFile(lower string) bool {
 		strings.HasSuffix(lower, ".md")
 }
 
+// isHuskyHookFile reports whether lower is a file directly inside a .husky
+// directory at any depth. Husky writes its own helper files to .husky/_, which
+// is a subdirectory and so never matches.
+func isHuskyHookFile(lower string) bool {
+	dir, _ := path.Split(lower)
+	return strings.HasSuffix(dir, "/.husky/") || dir == ".husky/"
+}
+
+// isApplicationPropertiesFile reports whether lower names a Spring application
+// properties file (application.properties, application-dev.properties, ...).
+func isApplicationPropertiesFile(lower string) bool {
+	base := path.Base(lower)
+	return strings.HasPrefix(base, "application") && strings.HasSuffix(base, ".properties")
+}
+
+// isServerScriptFile reports whether lower names a file that can carry a server
+// start command: a Dockerfile, a Makefile or a shell script.
+func isServerScriptFile(lower string) bool {
+	base := path.Base(lower)
+	return strings.HasPrefix(base, "dockerfile") || strings.HasSuffix(base, ".dockerfile") ||
+		base == "makefile" || strings.HasSuffix(base, ".sh")
+}
+
 func shouldSkipDir(name string) bool {
 	switch name {
 	case ".git", ".venv", "venv", "node_modules", "__pycache__",
@@ -646,9 +721,13 @@ func shouldSkipDir(name string) bool {
 		// (.claude/ holds agents/skills/commands/settings; .claude-plugin/
 		// holds plugin.json / marketplace.json).
 		return false
-	case ".gemini", ".vscode", ".cursor", ".codex":
+	case ".gemini", ".vscode", ".cursor", ".codex", ".amazonq", ".continue":
 		// Other harnesses' project config (settings, hooks, MCP, env) that takes
 		// effect when the folder is opened — read by the agent_config rules.
+		// .amazonq holds Amazon Q Developer's mcp.json (MCPCFG-007).
+		return false
+	case ".husky":
+		// Git hook files (see isHuskyHookFile); read by the script-bypass rule.
 		return false
 	case ".windsurf", ".devin":
 		// Windsurf and Devin rules files (see isWindsurfRuleFile). The walk records

@@ -2,6 +2,7 @@ package rules
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 
 	"github.com/trustabl/trustabl/internal/analysis"
@@ -63,7 +64,13 @@ func (d toolRuleDetector) Detect(t models.ToolDef, pf analysis.ParsedFile, inv m
 	if !d.rule.Match.EvaluateTool(t, pf) {
 		return nil
 	}
-	return []models.Finding{findingFromRule(d.rule, models.ScopeTool, t.FilePath, t.Line, t.EndLine, t.Name)}
+	f := findingFromRule(d.rule, models.ScopeTool, t.FilePath, t.Line, t.EndLine, t.Name)
+	if fl := taintEvidence(d.rule.Match, t); fl != nil {
+		// The finding sits on the sink call; the explanation names the source.
+		f.StartLine, f.EndLine = fl.SinkLine, fl.SinkLine
+		f.Explanation += fmt.Sprintf("\n\nFlow found: parameter `%s` (line %d) reaches `%s` (%s) at line %d.", fl.Param, fl.SourceLine, fl.SinkCallee, fl.SinkClass, fl.SinkLine)
+	}
+	return []models.Finding{f}
 }
 
 // agentRuleDetector adapts an agent-scoped RuleDef into an AgentDetector.
@@ -124,7 +131,7 @@ func (d repoRuleDetector) Applies(p models.RepoProfile, inv models.RepoInventory
 			continue
 		}
 		// "raw_llm_sdk" is likewise not an SDK; the rule's own predicate gates.
-		if k == "raw_llm_sdk" || k == "agent_config" || k == "github_actions" {
+		if k == "raw_llm_sdk" || k == "agent_config" || k == "github_actions" || k == "agent_server" {
 			return true
 		}
 		// The repo-scope applies_to tokens are category labels, which equal
@@ -159,8 +166,71 @@ func (d repoRuleDetector) Detect(p models.RepoProfile, inv models.RepoInventory)
 		}
 		return out
 	}
+	// MCP-203 reports one finding per unprotected bind, so two servers in one repo keep
+	// their own site.
+	if on := d.rule.Match.RepoMCPServerBindsAllInterfacesUnprotected; on != nil && *on && len(inv.MCPServerBinds) > 0 {
+		out := make([]models.Finding, 0, len(inv.MCPServerBinds))
+		for _, b := range inv.MCPServerBinds {
+			out = append(out, findingFromRule(d.rule, models.ScopeRepo, b.FilePath, b.Line, b.Line, ""))
+		}
+		return out
+	}
+	// AGCFG-024 reports one finding per site, config entry or source line.
+	if on := d.rule.Match.RepoMCPHardcodedCredential; on != nil && *on {
+		hits := inv.ProjectConfig.HardcodedMCPCredential
+		out := make([]models.Finding, 0, len(hits))
+		for _, h := range hits {
+			out = append(out, findingFromRule(d.rule, models.ScopeRepo, h.Location.FilePath, h.Location.Line, h.Location.Line, ""))
+		}
+		return out
+	}
+	// AGCFG-019..021 report one finding per matching call, so two sites keep their own location.
+	if specs := d.rule.Match.RepoCallKwargMatches; len(specs) > 0 {
+		hits := PredRepoCallKwargHits(specs, inv)
+		out := make([]models.Finding, 0, len(hits))
+		for _, h := range hits {
+			out = append(out, findingFromRule(d.rule, models.ScopeRepo, h.FilePath, h.Line, h.Line, ""))
+		}
+		return out
+	}
+	// RAW-003 and CSDK-209 report one finding per flow, placed on the sink line.
+	if x := d.rule.Match.RepoSourceReachesSink; x != nil {
+		flows := x.RepoFlowsFor(inv)
+		out := make([]models.Finding, 0, len(flows))
+		for _, f := range flows {
+			out = append(out, findingFromRule(d.rule, models.ScopeRepo, f.FilePath, f.SinkLine, f.SinkLine, ""))
+		}
+		return out
+	}
+	// MCP-204 to MCP-210 report one finding per site.
+	for _, mc := range mcpCodePredicates(d.rule.Match) {
+		if mc.set == nil || !*mc.set {
+			continue
+		}
+		var out []models.Finding
+		for _, f := range inv.MCPCode {
+			if f.Kind == mc.kind {
+				out = append(out, findingFromRule(d.rule, models.ScopeRepo, f.FilePath, f.Line, f.Line, ""))
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
 	if s := otelLabelsEvidence(d.rule.Match, inv); s != nil {
 		return []models.Finding{findingFromRule(d.rule, models.ScopeRepo, s.File, s.StartLine, s.EndLine, "")}
+	}
+	if g := d.rule.Match.RepoGuidanceTextMatches; g != nil {
+		if f, l, ok := FirstGuidanceTextMatch(*g, inv.ProjectConfig); ok {
+			return []models.Finding{findingFromRule(d.rule, models.ScopeRepo, f, l, l, "")}
+		}
+	}
+	if asksJudgeFloatingAlias(d.rule.Match) {
+		for _, c := range inv.JudgeModelCalls {
+			if c.Floating && !c.TestOrigin {
+				return []models.Finding{findingFromRule(d.rule, models.ScopeRepo, c.File, c.StartLine, c.StartLine, "")}
+			}
+		}
 	}
 	file, line := configHitLocation(d.rule.Match, inv.ProjectConfig)
 	return []models.Finding{findingFromRule(d.rule, models.ScopeRepo, file, line, line, "")}
@@ -181,6 +251,8 @@ func ciHitsFor(m MatchExpr, f models.CIWorkflowFacts) []models.CIHit {
 		return f.UnrestrictedShell
 	case on(m.RepoCIAgentNoEgressRestriction):
 		return f.NoEgressRestriction
+	case on(m.RepoCodeownersGap):
+		return f.CodeownersGap
 	}
 	return nil
 }
@@ -216,12 +288,44 @@ func configHitLocation(m MatchExpr, pc models.ProjectConfigFacts) (string, int) 
 		hits = pc.HiddenHarnessText
 	case m.RepoGuidanceFileHasHiddenText != nil:
 		hits = pc.HiddenGuidanceText
+	case m.RepoGuidanceDirectsUnverifiedInstall != nil:
+		hits = pc.GuidanceInstall
+	case m.RepoAgentCodeApprovesPRs != nil:
+		hits = pc.AgentPRSelfApproval
 	case m.RepoSettingsPreapproveUserContentFetch != nil:
 		hits = pc.UserContentFetchAllow
 	case m.RepoSettingsAllowExecCapablePrefix != nil:
 		hits = pc.ExecCapableAllow
 	case m.RepoSettingsEnvRedirectsModelEndpoint != nil:
 		hits = pc.ModelEndpointOverride
+	case m.RepoAgentConfigOverridesModelEndpoint != nil:
+		hits = pc.ClientEndpointOverride
+	case m.RepoGuidanceProhibitionUnenforced != nil:
+		hits = pc.GuidanceUnenforced
+	case m.RepoSettingsReopensCredentialLocation != nil:
+		hits = pc.SandboxCredentialReopen
+	case m.RepoSettingsHTTPHookOutsideSandbox != nil:
+		hits = pc.HTTPHookOutsideSandboxAllowlist
+	case m.RepoAIOSandboxPublishedOnAllHosts != nil:
+		hits = pc.AIOSandboxPublished
+	case m.RepoSettingsAllowAllBash != nil:
+		hits = pc.AllowAllBash
+	case m.RepoScriptRunsAgentCliWithBypassFlag != nil:
+		hits = pc.ScriptAgentBypass
+	case m.RepoAgentServerAllowsAnyOrigin != nil:
+		hits = pc.AnyOriginServer
+	case m.RepoAgentServerExposedWithoutKey != nil:
+		hits = pc.AgentServerNoKey
+	case m.RepoSettingsAllowUnscopedGrant != nil:
+		hits = pc.UnscopedAllow
+	case m.RepoSettingsAllowOutsideProjectPath != nil:
+		hits = pc.OutsideProjectFileAllow
+	case m.RepoClaudeSettingsLocalCommitted != nil:
+		hits = pc.LocalSettingsCommitted
+	case m.RepoMCPConfigLaunchesDeprecatedPackage != nil:
+		hits = pc.DeprecatedMCPLaunch
+	case m.RepoMCPConfigEnvLoadsCode != nil:
+		hits = pc.CodeLoadingMCPEnv
 	}
 	if len(hits) == 0 {
 		return "", 0
@@ -243,6 +347,8 @@ func otelLabelsEvidence(e MatchExpr, inv models.RepoInventory) *models.OtelLabel
 		{e.RepoOtelLabelsToolSpanFailureUnsafe, otelToolSpanFailureUnsafeOffender},
 		{e.RepoOtelLabelsAttemptConstant, otelAttemptConstantOffender},
 		{e.RepoOtelLabelsRunEndSuccessOnly, otelRunEndSuccessOnlyOffender},
+		{e.RepoOtelLabelsReasoningUnhashed, otelReasoningUnhashedOffender},
+		{e.RepoModelReasoningEnabled, otelReasoningConfigEvidence},
 	}
 	for _, l := range lookups {
 		if l.set != nil && *l.set {
@@ -294,6 +400,10 @@ func agentKindMatches(kind string, a models.AgentDef) bool {
 		return a.SDK == models.SDKLangChain && a.Class == "AgentExecutor"
 	case "langchain_state_graph":
 		return a.SDK == models.SDKLangChain && a.Class == "StateGraph"
+	// Deep Agents (create_deep_agent): a separate Class so the langchain_agent
+	// rules, which read ReactAgent / CreateAgent, do not start matching it.
+	case "langchain_deep_agent":
+		return a.SDK == models.SDKLangChain && a.Class == "DeepAgent"
 	// CrewAI: the single Agent(...) constructor, SDK-stamped at discovery to
 	// disambiguate from the identically-named OpenAI and ADK Agent classes.
 	case "crewai_agent":
@@ -373,6 +483,34 @@ func (d skillRuleDetector) Detect(s models.SkillDef, inv models.RepoInventory) [
 	return []models.Finding{findingFromRule(d.rule, models.ScopeSkill, s.FilePath, s.Line, s.EndLine, s.Name)}
 }
 
+// slashCommandRuleDetector adapts a slash_command-scoped RuleDef into a
+// SlashCommandDetector.
+type slashCommandRuleDetector struct{ rule RuleDef }
+
+func (d slashCommandRuleDetector) RuleID() string                    { return d.rule.ID }
+func (d slashCommandRuleDetector) Category() models.DetectorCategory { return d.rule.Category }
+func (d slashCommandRuleDetector) Applies(c models.SlashCommandDef) bool {
+	// No language gate: a command file is markdown, so SlashCommandDef has no
+	// Language. Slash commands are inherently Claude Code artifacts.
+	for _, k := range d.rule.AppliesTo {
+		if k == "claude_slash_command" {
+			return true
+		}
+	}
+	return false
+}
+func (d slashCommandRuleDetector) Detect(c models.SlashCommandDef, inv models.RepoInventory) []models.Finding {
+	if !d.rule.Match.EvaluateSlashCommand(c, inv) {
+		return nil
+	}
+	// A command file under a test path is classified by internal/pathclass from
+	// the finding's FilePath like any other finding: reported, tagged test-origin,
+	// and left out of scoring and the exit-code gate by default.
+	// SlashCommandDef embeds Location: Line = the opening "---" of the
+	// frontmatter (1 when the file has none).
+	return []models.Finding{findingFromRule(d.rule, models.ScopeSlashCommand, c.FilePath, c.Line, c.EndLine, c.Name)}
+}
+
 // NewToolRuleDetector wraps a RuleDef as a ToolDetector. Exported for test packages.
 func NewToolRuleDetector(r RuleDef) detectors.ToolDetector { return toolRuleDetector{r} }
 
@@ -387,6 +525,11 @@ func NewSubagentRuleDetector(r RuleDef) detectors.SubagentDetector { return suba
 
 // NewSkillRuleDetector wraps a RuleDef as a SkillDetector. Exported for test packages.
 func NewSkillRuleDetector(r RuleDef) detectors.SkillDetector { return skillRuleDetector{r} }
+
+// NewSlashCommandRuleDetector wraps a RuleDef as a SlashCommandDetector. Exported for test packages.
+func NewSlashCommandRuleDetector(r RuleDef) detectors.SlashCommandDetector {
+	return slashCommandRuleDetector{r}
+}
 
 func findingFromRule(r RuleDef, scope models.Scope, filePath string, startLine, endLine int, toolName string) models.Finding {
 	return models.Finding{
@@ -432,6 +575,9 @@ func LoadFor(fsys fs.FS, sdks []models.SDK) (*detectors.Registry, []string, erro
 		// the workflow files exist with no SDK code in the repo. The rule
 		// predicates do the gating.
 		"ci": true,
+		// agent_server (exposure of a server the repo runs for an agent) is not an
+		// SDK either: the files it reads exist with no SDK import. Predicates gate.
+		"agent_server": true,
 	}
 	for _, sdk := range sdks {
 		switch sdk {
@@ -485,6 +631,7 @@ func LoadFor(fsys fs.FS, sdks []models.SDK) (*detectors.Registry, []string, erro
 	var repo []detectors.RepoDetector
 	var subagent []detectors.SubagentDetector
 	var skill []detectors.SkillDetector
+	var slashCommand []detectors.SlashCommandDetector
 	for _, p := range all {
 		if !wanted[string(p.Policy.Category)] {
 			continue
@@ -501,10 +648,12 @@ func LoadFor(fsys fs.FS, sdks []models.SDK) (*detectors.Registry, []string, erro
 				subagent = append(subagent, subagentRuleDetector{r})
 			case models.ScopeSkill:
 				skill = append(skill, skillRuleDetector{r})
+			case models.ScopeSlashCommand:
+				slashCommand = append(slashCommand, slashCommandRuleDetector{r})
 			}
 		}
 	}
-	return detectors.New(tool, agent, repo, subagent, skill), skipped, nil
+	return detectors.New(tool, agent, repo, subagent, skill).WithSlashCommand(slashCommand), skipped, nil
 }
 
 // LoadRegistry loads policies from fsys and returns a populated detector Registry.
@@ -518,6 +667,7 @@ func LoadRegistry(fsys fs.FS) (*detectors.Registry, error) {
 	var repo []detectors.RepoDetector
 	var subagent []detectors.SubagentDetector
 	var skill []detectors.SkillDetector
+	var slashCommand []detectors.SlashCommandDetector
 	for _, p := range policies {
 		for _, r := range p.Rules {
 			switch r.Scope {
@@ -531,8 +681,29 @@ func LoadRegistry(fsys fs.FS) (*detectors.Registry, error) {
 				subagent = append(subagent, subagentRuleDetector{r})
 			case models.ScopeSkill:
 				skill = append(skill, skillRuleDetector{r})
+			case models.ScopeSlashCommand:
+				slashCommand = append(slashCommand, slashCommandRuleDetector{r})
 			}
 		}
 	}
-	return detectors.New(tool, agent, repo, subagent, skill), nil
+	return detectors.New(tool, agent, repo, subagent, skill).WithSlashCommand(slashCommand), nil
+}
+
+// asksJudgeFloatingAlias reports whether the match tree requires
+// repo_judge_model_floating_alias: true outside a not: branch.
+func asksJudgeFloatingAlias(e MatchExpr) bool {
+	if on := e.RepoJudgeModelFloatingAlias; on != nil && *on {
+		return true
+	}
+	for _, sub := range e.All {
+		if asksJudgeFloatingAlias(sub) {
+			return true
+		}
+	}
+	for _, sub := range e.Any {
+		if asksJudgeFloatingAlias(sub) {
+			return true
+		}
+	}
+	return false
 }

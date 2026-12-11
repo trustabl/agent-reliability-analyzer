@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "remote": {
+      "url": "https://mcp.example.test/q",
+      "headers": { "x-auth-token": "t0k3n8Lk29sdfh28sdf" }
+    }
+  }
+}

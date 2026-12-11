@@ -51,7 +51,10 @@ func parsePy(t *testing.T, src string, kind models.ToolKind) (models.ToolDef, an
 		ParamNames:     filtered,
 		Facts:          map[string]string{},
 	}
-	return tool, pf
+	// Run the taint pass the scanner runs, so tool_source_reaches_sink cases see flows.
+	ts := []models.ToolDef{tool}
+	analysis.AttachTaintFlows(ts, []analysis.ParsedFile{pf})
+	return ts[0], pf
 }
 
 // parseTSTool parses a TypeScript snippet and runs the TS tool discovery
@@ -84,6 +87,7 @@ func parseTSTool(t *testing.T, src string, kind models.ToolKind) (models.ToolDef
 	if len(tools) == 0 {
 		t.Fatal("parseTSTool: no tool discovered (check the import gate in the snippet)")
 	}
+	analysis.AttachTaintFlows(tools, []analysis.ParsedFile{pf})
 	return tools[0], pf
 }
 
@@ -2159,5 +2163,51 @@ func TestPredRepoOtelLabelsRunEndSuccessOnly(t *testing.T) {
 		if got := rules.PredRepoOtelLabelsRunEndSuccessOnly(true, tc.inv); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestPredAgentDeepAgentShellExecuteUngated(t *testing.T) {
+	for _, tc := range []struct {
+		class, shape, gate string
+		want               bool
+	}{
+		{"DeepAgent", "direct", "absent", true},
+		{"DeepAgent", "direct", "empty", true},
+		{"DeepAgent", "direct", "other_tools", true},
+		{"DeepAgent", "direct", "execute_false", true},
+		{"DeepAgent", "composite_default", "absent", true},
+		{"DeepAgent", "subclass", "absent", true},
+		{"DeepAgent", "direct", "gated", false},
+		{"DeepAgent", "direct", "unjudged", false},
+		{"DeepAgent", "direct", "", false},
+		{"DeepAgent", "", "absent", false},
+		{"CreateAgent", "direct", "absent", false},
+		{"ReactAgent", "direct", "absent", false},
+	} {
+		a := models.AgentDef{SDK: models.SDKLangChain, Class: tc.class, DeepShellBackend: tc.shape, DeepExecuteGate: tc.gate}
+		if got := rules.PredAgentDeepAgentShellExecuteUngated(a); got != tc.want {
+			t.Errorf("%s shape=%q gate=%q: got %v, want %v", tc.class, tc.shape, tc.gate, got, tc.want)
+		}
+	}
+}
+
+// A TypeScript MCP tool whose description is written but computed carries the
+// description_computed fact: it counts as described (MCP-011 silent) and cannot be "too short"
+// (MCP-028 silent). A tool with neither text nor the fact is unchanged.
+func TestDescriptionComputedFact(t *testing.T) {
+	computed := models.ToolDef{Facts: map[string]string{"description_computed": "true"}}
+	if !rules.PredHasDocstring(computed) {
+		t.Error("computed description should count as present")
+	}
+	if rules.PredDescriptionLengthLt(computed, 40) {
+		t.Error("computed description must not be reported as too short")
+	}
+	none := models.ToolDef{}
+	if rules.PredHasDocstring(none) || !rules.PredDescriptionLengthLt(none, 40) {
+		t.Error("tool with no description changed behaviour")
+	}
+	short := models.ToolDef{Description: "short"}
+	if !rules.PredHasDocstring(short) || !rules.PredDescriptionLengthLt(short, 40) {
+		t.Error("short literal description changed behaviour")
 	}
 }

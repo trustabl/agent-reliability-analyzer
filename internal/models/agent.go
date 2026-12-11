@@ -59,6 +59,13 @@ type ToolRef struct {
 	External bool     `json:"external"`
 }
 
+// HandoffInput is one handoffs= entry of an OpenAI agent: the target agent's variable or name
+// text and whether the entry sets an input filter.
+type HandoffInput struct {
+	Target         string
+	HasInputFilter bool
+}
+
 type AgentRef struct {
 	Name     string    `json:"name"`
 	Resolved *AgentDef `json:"-"`
@@ -87,6 +94,10 @@ type AgentDef struct {
 	InputGuards    []GuardrailRef  `json:"input_guards"`
 	OutputGuards   []GuardrailRef  `json:"output_guards"`
 	Opaque         bool            `json:"opaque"` // true if Agent(**config) or tools=non-literal
+	// HandoffInputs records, for an OpenAI agent, each entry of handoffs= as the target agent's
+	// name and whether the entry is a handoff(...) call that sets input_filter (inputFilter in
+	// TypeScript). In-memory only; OAI-204 reads it. HandoffRefs is left as it was.
+	HandoffInputs []HandoffInput `json:"-"`
 	// FileURLForceDownload is the most-dangerous force_download value observed
 	// on a FileUrl-family constructor (FileUrl / ImageUrl / AudioUrl /
 	// VideoUrl / DocumentUrl) in this agent's file. Empty if none set a
@@ -106,6 +117,20 @@ type AgentDef struct {
 	// when there is no checkpointer, or when it is a name or factory discovery
 	// cannot resolve. In-memory only — LC-116 reads it; not serialized.
 	CheckpointerClass string `json:"-"`
+	// DeepShellBackend records how a Deep Agent's backend= resolves to a host
+	// shell: "direct" (LocalShellBackend(...), or a same-file variable bound once
+	// to it), "composite_default" (CompositeBackend whose default is one) or
+	// "subclass" (a same-file subclass that does not override execute). Empty for
+	// every other agent and for any backend discovery cannot resolve. In-memory
+	// only — LC-118 reads it; not serialized.
+	DeepShellBackend string `json:"-"`
+	// DeepExecuteGate records what the call's interrupt_on says about the execute
+	// tool: "absent" (missing or None), "empty" ({}), "other_tools" (a dict with
+	// no "execute" key), "execute_false" ("execute": False), "gated" ("execute"
+	// set to True or a config) or "unjudged" (a value, middleware or profile that
+	// discovery cannot read). Empty for every other agent. In-memory only — LC-118
+	// reads it; not serialized.
+	DeepExecuteGate string `json:"-"`
 }
 
 // GlobalInstrumentation is the process-wide call that stands in for an
@@ -237,29 +262,36 @@ type SubagentDef struct {
 // interpolation ({{...}}) — user-controlled text embedded directly in the skill
 // body. ReferencesSkills lists other skill names the body chains to.
 // BundledFiles inventories the skill's other shipped files (scripts are the
-// highest-risk bundled surface).
+// highest-risk bundled surface). BodyUnpinnedInstall flags a code block in the
+// SKILL.md body that installs a package with no exact version or pipes a remote
+// script to a shell (CSKILL-091).
 type SkillDef struct {
-	Name                   string        `json:"name"`
-	Description            string        `json:"description,omitempty"`
-	AllowedTools           []string      `json:"allowed_tools,omitempty"`
-	ToolGrants             []ToolGrant   `json:"tool_grants,omitempty"`
-	DisallowedTools        []string      `json:"disallowed_tools,omitempty"`
-	ArgumentHint           string        `json:"argument_hint,omitempty"`
-	DisableModelInvocation bool          `json:"disable_model_invocation,omitempty"`
-	UserInvocable          *bool         `json:"user_invocable,omitempty"`
-	Context                string        `json:"context,omitempty"`
-	Agent                  string        `json:"agent,omitempty"`
-	HasHooks               bool          `json:"has_hooks,omitempty"`
-	DynamicExecCommands    []string      `json:"dynamic_exec_commands,omitempty"`
-	HasShellExec           bool          `json:"has_shell_exec,omitempty"`
-	ExternalURLs           []string      `json:"external_urls,omitempty"`
-	InjectionMarkers       []string      `json:"injection_markers,omitempty"`
-	HasCredentialLiteral   bool          `json:"has_credential_literal,omitempty"`
-	HasDynamicArgs         bool          `json:"has_dynamic_args,omitempty"`
-	ReferencesSkills       []string      `json:"references_skills,omitempty"`
-	BundledFiles           []BundledFile `json:"bundled_files,omitempty"`
-	Body                   string        `json:"-"` // raw SKILL.md body text; in-memory only, never serialized
-	Location                             // file_path = SKILL.md path
+	Name                       string        `json:"name"`
+	Description                string        `json:"description,omitempty"`
+	AllowedTools               []string      `json:"allowed_tools,omitempty"`
+	ToolGrants                 []ToolGrant   `json:"tool_grants,omitempty"`
+	DisallowedTools            []string      `json:"disallowed_tools,omitempty"`
+	ArgumentHint               string        `json:"argument_hint,omitempty"`
+	DisableModelInvocation     bool          `json:"disable_model_invocation,omitempty"`
+	UserInvocable              *bool         `json:"user_invocable,omitempty"`
+	Context                    string        `json:"context,omitempty"`
+	Agent                      string        `json:"agent,omitempty"`
+	HasHooks                   bool          `json:"has_hooks,omitempty"`
+	DynamicExecCommands        []string      `json:"dynamic_exec_commands,omitempty"`
+	HasShellExec               bool          `json:"has_shell_exec,omitempty"`
+	ExternalURLs               []string      `json:"external_urls,omitempty"`
+	InjectionMarkers           []string      `json:"injection_markers,omitempty"`
+	HasCredentialLiteral       bool          `json:"has_credential_literal,omitempty"`
+	HasDynamicArgs             bool          `json:"has_dynamic_args,omitempty"`
+	ReferencesSkills           []string      `json:"references_skills,omitempty"`
+	BundledFiles               []BundledFile `json:"bundled_files,omitempty"`
+	BodyUnpinnedInstall        bool          `json:"body_unpinned_install,omitempty"`
+	BodyDownloadExecUnverified bool          `json:"body_download_exec_unverified,omitempty"`
+	// CharsetHazard is set when SKILL.md is not valid UTF-8 or names a non-UTF-8 charset with a lossy
+	// error policy (CSKILL-096).
+	CharsetHazard bool   `json:"charset_hazard,omitempty"`
+	Body          string `json:"-"` // raw SKILL.md body text; in-memory only, never serialized
+	Location             // file_path = SKILL.md path
 }
 
 // BundledFile is one non-SKILL.md file shipped in a skill's directory tree. Kind
@@ -283,6 +315,25 @@ type BundledFile struct {
 	HasNetworkEgress   bool   `json:"has_network_egress,omitempty"`
 	ReadsSecrets       bool   `json:"reads_secrets,omitempty"`
 	HasHardcodedSecret bool   `json:"has_hardcoded_secret,omitempty"`
+	// DecodesAndExecutes, DestructiveCommand and UnpinnedInstall are content
+	// facts set only for Kind "script" outside test paths (CSKILL-088, 089, 091).
+	// Opaque names the kind of opaque content a file holds ("archive", "native
+	// binary", "webassembly" or "bytecode") and is set for any kind (CSKILL-090).
+	DecodesAndExecutes bool `json:"decodes_and_executes,omitempty"`
+	DestructiveCommand bool `json:"destructive_command,omitempty"`
+	UnpinnedInstall    bool `json:"unpinned_install,omitempty"`
+	// DownloadExecUnverified is set for a script that downloads a file and installs or runs it with no hash
+	// or signature check between (CSKILL-095).
+	DownloadExecUnverified bool   `json:"download_exec_unverified,omitempty"`
+	Opaque                 string `json:"opaque,omitempty"`
+	// CharsetHazard is set for a text file outside test paths that is not valid UTF-8 or names a
+	// non-UTF-8 charset with a lossy error policy (CSKILL-096).
+	CharsetHazard bool `json:"charset_hazard,omitempty"`
+	// PrintsSecret is set for a Python script (outside test paths) in which a secret-named
+	// environment value reaches print or a stdout write inside one function or the module body
+	// (CSKILL-094); PrintsSecretLine is the 1-indexed line of that call.
+	PrintsSecret     bool `json:"prints_secret,omitempty"`
+	PrintsSecretLine int  `json:"prints_secret_line,omitempty"`
 }
 
 // SlashCommandDef is one parsed .claude/commands/*.md slash command. The command
@@ -390,6 +441,11 @@ type ProjectConfigFacts struct {
 	// PlainHTTPMCPServer is a remote server URL (url or httpUrl) with the http
 	// scheme and a host that is not loopback. MCPCFG-005.
 	PlainHTTPMCPServer []ConfigHit `json:"plain_http_mcp_server,omitempty"`
+	// HardcodedMCPCredential is a literal credential on an outbound MCP or tool connection: a
+	// credential header with a literal value on a remote server entry of an MCP client config, or in
+	// Python and TypeScript source (a header dict entry, a header assignment, fastmcp bearer
+	// options). The value is never stored. AGCFG-024.
+	HardcodedMCPCredential []ConfigHit `json:"hardcoded_mcp_credential,omitempty"`
 	// CodexRiskyHooks is kept apart from RiskyHooks on purpose: Codex skips a
 	// project hook until the user reviews and trusts it, so AGCFG-005's "runs
 	// before trust" claim does not hold for it. AGCFG-008 reads this list.
@@ -409,6 +465,15 @@ type ProjectConfigFacts struct {
 	// AGCFG-010 do not read: CLAUDE.md, GEMINI.md, Cursor .mdc rules, Windsurf and
 	// Devin rules, and the GitHub Copilot instruction files (AGCFG-013).
 	HiddenGuidanceText []ConfigHit `json:"hidden_guidance_text,omitempty"`
+	// GuidanceSentences are the sentences of every guidance file AGCFG-022 reads
+	// (AGENTS.md, CLAUDE.md, GEMINI.md, Cursor .mdc rules, Windsurf and Devin
+	// rules, the GitHub Copilot instruction files), lowercased, with the line each
+	// starts on. Kept off the JSON report: it is the matcher's input, not a finding.
+	GuidanceSentences []GuidanceSentence `json:"-"`
+	// GuidanceInstall is an install command or package-index setting in a guidance
+	// file that names a package no dependency manifest declares, or a package index
+	// other than the ecosystem default (AGCFG-023).
+	GuidanceInstall []ConfigHit `json:"guidance_unverified_install,omitempty"`
 	// ExecCapableAllow is a Bash allow rule in .claude/settings*.json that ends
 	// in a trailing wildcard on a bare git, xargs or npx command, not cancelled by
 	// a bare-prefix deny or ask rule in the same .claude/ folder. AGCFG-012 reads
@@ -419,6 +484,71 @@ type ProjectConfigFacts struct {
 	// loopback address. The host is reduced to that class inside
 	// modelEndpointClass and never stored. AGCFG-014 reads this list.
 	ModelEndpointOverride []ConfigHit `json:"model_endpoint_override,omitempty"`
+	// ClientEndpointOverride is a baseURL in a provider entry of the repo-root opencode.json or
+	// opencode.jsonc whose host is outside the pack's known model providers and local addresses. The
+	// host is reduced to that class inside clientEndpointClass and never stored. AGCFG-025 reads it.
+	ClientEndpointOverride []ConfigHit `json:"client_endpoint_override,omitempty"`
+	// GuidanceUnenforced is a sentence of CLAUDE.md or AGENTS.md that forbids an action from a fixed
+	// list when no deny or ask rule and no PreToolUse hook in the committed Claude Code settings covers
+	// it. AGCFG-026 reads it.
+	GuidanceUnenforced []ConfigHit `json:"guidance_unenforced,omitempty"`
+	// SandboxCredentialReopen is an entry of sandbox.filesystem.allowWrite or permissions.additionalDirectories
+	// in a committed Claude Code settings file that is, or lies above or inside, a credential location the
+	// sandbox hides by default. AGCFG-028 reads it.
+	SandboxCredentialReopen []ConfigHit `json:"sandbox_credential_reopen,omitempty"`
+	// HTTPHookOutsideSandboxAllowlist is an http hook on PreToolUse or PermissionRequest in a settings file
+	// with sandbox.enabled true whose host is not in sandbox.network.allowedDomains and whose onFailure is
+	// not "block". AGCFG-029 reads it.
+	HTTPHookOutsideSandboxAllowlist []ConfigHit `json:"http_hook_outside_sandbox_allowlist,omitempty"`
+	// AIOSandboxPublished is a Docker Compose service or docker run command that runs the AIO Sandbox image
+	// and publishes its port 8080 on all host interfaces. AGSRV-005 reads it.
+	AIOSandboxPublished []ConfigHit `json:"aio_sandbox_published,omitempty"`
+	// ScriptAgentBypass is a package.json lifecycle script, a .husky hook line or a
+	// JS/TS process-spawn call that starts claude, gemini, codex, aider or "q chat"
+	// with a flag its vendor documents as turning off approvals or the sandbox. The
+	// Reason names the binary and flag only. AGCFG-015 reads this list.
+	ScriptAgentBypass []ConfigHit `json:"script_agent_bypass,omitempty"`
+	// AllowAllBash is a bare Bash or Bash(*) entry in permissions.allow of
+	// .claude/settings*.json that no bare Bash or Bash(*) deny or ask rule in the
+	// same .claude/ folder cancels. AGCFG-016 reads this list.
+	AllowAllBash []ConfigHit `json:"allow_all_bash,omitempty"`
+	// AnyOriginServer is a committed setting that lets any browser origin call a
+	// Google ADK server: the adk.web.cors.origins key in Spring configuration, an
+	// allow_origins argument of get_fast_api_app or allowOrigins option of
+	// AdkApiServer, or an --allow_origins option of adk web / adk api_server, with
+	// a * entry. AGSRV-001 reads this list.
+	AnyOriginServer []ConfigHit `json:"any_origin_server,omitempty"`
+	// AgentServerNoKey is a Docker Compose service or docker run command that runs
+	// the OpenHands agent server image, publishes its port on all host interfaces
+	// and sets no session API key name. AGSRV-002 reads this list.
+	AgentServerNoKey []ConfigHit `json:"agent_server_no_key,omitempty"`
+	// UnscopedAllow is a permissions.allow entry in .claude/settings*.json that
+	// is a python, python3, node, bash, sh, curl or wget prefix with a trailing
+	// wildcard, a bare WebFetch, a bare or (*) Edit or Write, or a whole-server
+	// mcp__ entry, not cancelled by a deny or ask rule of the same shape in the
+	// same .claude/ folder. AGCFG-017 reads this list.
+	UnscopedAllow []ConfigHit `json:"unscoped_allow,omitempty"`
+	// OutsideProjectFileAllow is a permissions.allow entry in .claude/settings*.json for Read or Edit
+	// whose path is anchored outside the project: a "//" absolute path, "~" or a "~/" home path. A
+	// deny or ask rule with the same tool and path in the same .claude/ folder cancels it. AGCFG-027
+	// reads this list.
+	OutsideProjectFileAllow []ConfigHit `json:"outside_project_file_allow,omitempty"`
+	// LocalSettingsCommitted is a .claude/settings.local.json in the scanned tree
+	// that no .gitignore in the tree ignores. AGCFG-018 reads this list.
+	LocalSettingsCommitted []ConfigHit `json:"local_settings_committed,omitempty"`
+	// DeprecatedMCPLaunch is a server started by a package runner on a package
+	// that the modelcontextprotocol/servers README lists as archived. MCPCFG-006.
+	DeprecatedMCPLaunch []ConfigHit `json:"deprecated_mcp_launch,omitempty"`
+	// CodeLoadingMCPEnv is a server entry in a JSON MCP client config whose env map sets a variable
+	// that loads code (NODE_OPTIONS with a loader option, LD_PRELOAD, PYTHONPATH and similar). The
+	// Reason names the variable only, never its value. MCPCFG-007.
+	CodeLoadingMCPEnv []ConfigHit `json:"code_loading_mcp_env,omitempty"`
+	// AgentPRSelfApproval is a command line in agent-invocable code that runs gh pr review
+	// with --approve (or -a), or gh pr merge with --admin: a skill's SKILL.md code block or
+	// bundled script, a slash command's code block, a Claude Code hook command, or a shell
+	// script under .claude/. The Reason names the surface and the command only. CI-006
+	// reads this list.
+	AgentPRSelfApproval []ConfigHit `json:"agent_pr_self_approval,omitempty"`
 }
 
 // ClaudeAgentOptionsDef is one ClaudeAgentOptions(...) construction discovered
@@ -501,4 +631,13 @@ type EntrypointRef struct {
 	Kind      EntrypointKind `json:"kind"`
 	Framework string         `json:"framework"`
 	Via       string         `json:"via"` // "direct" | "same_file" | "import"
+}
+
+// GuidanceSentence is one sentence of an agent guidance file. Text is lowercased;
+// Raw keeps the original case for the install check.
+type GuidanceSentence struct {
+	File string
+	Line int
+	Text string
+	Raw  string
 }

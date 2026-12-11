@@ -59,7 +59,9 @@ type MatchExpr struct {
 	// HasHTTPCallWithoutTimeout is TypeScript-only (backed by the http_no_timeout
 	// discovery fact); see PredHasHTTPCallWithoutTimeout.
 	HasHTTPCallWithoutTimeout *bool `yaml:"has_http_call_without_timeout,omitempty"`
-	Always                    *bool `yaml:"always,omitempty"`
+	// ToolCredentialHeaderFollowsRedirects: a credential header on an HTTP call to an unfixed host with redirects on (MCP-226).
+	ToolCredentialHeaderFollowsRedirects *bool `yaml:"tool_credential_header_follows_redirects,omitempty"`
+	Always                               *bool `yaml:"always,omitempty"`
 
 	// String-list predicates
 	NameIn             []string `yaml:"name_in,omitempty"`
@@ -75,6 +77,13 @@ type MatchExpr struct {
 	ParamNameMatches              *ParamNameMatchExpr                `yaml:"param_name_matches,omitempty"`
 	CallWithoutKwarg              *CallWithoutKwargExpr              `yaml:"call_without_kwarg,omitempty"`
 	CallUsesUnnormalizedPathParam *CallUsesUnnormalizedPathParamExpr `yaml:"call_uses_unnormalized_path_param,omitempty"`
+	// ToolSourceReachesSink: a one-function flow from a tool parameter to a sink; see ToolSourceReachesSinkExpr.
+	ToolSourceReachesSink *ToolSourceReachesSinkExpr `yaml:"tool_source_reaches_sink,omitempty"`
+	// ToolFlowReachesSink: a one-function flow with the batch 7 sources and sinks; see ToolFlowReachesSinkExpr.
+	ToolFlowReachesSink *ToolFlowReachesSinkExpr `yaml:"tool_flow_reaches_sink,omitempty"`
+	// ToolParamReachesReflectCall (schema 54): a parameter picks the attribute, method or module a call
+	// resolves; the reflect_call sink of the same taint pass.
+	ToolParamReachesReflectCall *bool `yaml:"tool_param_reaches_reflect_call,omitempty"`
 
 	// Tool-scope decorator predicates
 	ToolDecoratorKwargValue   *ToolDecoratorKwargValueExpr `yaml:"tool_decorator_kwarg_value,omitempty"`
@@ -83,6 +92,10 @@ type MatchExpr struct {
 	// ToolClaimUse: how the tool uses its EBTE-style `claim` argument; see
 	// PredToolClaimUse and validToolClaimUse.
 	ToolClaimUse []string `yaml:"tool_claim_use,omitempty"`
+
+	// ToolDescriptionHasHiddenText: the tool description holds zero-width, Tags-block or
+	// bidirectional-override characters; see PredToolDescriptionHasHiddenText.
+	ToolDescriptionHasHiddenText *bool `yaml:"tool_description_has_hidden_text,omitempty"`
 
 	// Agent-scope predicates
 	AgentClass        []string `yaml:"agent_class,omitempty"`
@@ -95,12 +108,21 @@ type MatchExpr struct {
 	AgentGrantsBuiltinTool         []string                  `yaml:"agent_grants_builtin_tool,omitempty"`
 	AgentUsesHostedToolClass       []string                  `yaml:"agent_uses_hosted_tool_class,omitempty"`
 	AgentIsSubagentOfAny           *bool                     `yaml:"agent_is_subagent_of_any,omitempty"`
+	AgentHandoffMissingInputFilter *bool                     `yaml:"agent_handoff_missing_input_filter,omitempty"`
+	AgentToolsMatch                *AgentToolsMatchExpr      `yaml:"agent_tools_match,omitempty"`
 	AgentHostedToolKwargPresent    *HostedToolKwargExpr      `yaml:"agent_hosted_tool_kwarg_present,omitempty"`
 	AgentHostedToolKwargValue      *HostedToolKwargValueExpr `yaml:"agent_hosted_tool_kwarg_value,omitempty"`
 	AgentRunCallMaxTurnsMissing    *bool                     `yaml:"agent_run_call_max_turns_missing,omitempty"`
 	AgentRunCallUsageLimitsMissing *bool                     `yaml:"agent_run_call_usage_limits_missing,omitempty"`
 	AgentMCPServerKwargMissing     *MCPServerKwargExpr       `yaml:"agent_mcp_server_kwarg_missing,omitempty"`
 	AgentFileURLForceDownload      *bool                     `yaml:"agent_file_url_force_download,omitempty"`
+	// AgentConsequentialToolUngated: the agent holds a tool with a listed effect and shows no
+	// listed approval gate; see PredAgentConsequentialToolUngated.
+	AgentConsequentialToolUngated *AgentConsequentialToolUngatedExpr `yaml:"agent_consequential_tool_ungated,omitempty"`
+	// AgentTransitiveCapabilityExceedsDirect names capabilities (only "shell" is defined)
+	// that an agent reaches through its resolved handoff chain and does not wield itself
+	// (OAI-210, OAI-211).
+	AgentTransitiveCapabilityExceedsDirect []string `yaml:"transitive_capability_exceeds_direct,omitempty"`
 	// AgentRunCallWallClockTimeoutMissing: see PredAgentRunCallWallClockTimeoutMissing.
 	AgentRunCallWallClockTimeoutMissing *bool `yaml:"agent_run_call_wall_clock_timeout_missing,omitempty"`
 	// AgentKwargsObserved is true iff discovery resolved the agent's call site
@@ -110,6 +132,8 @@ type MatchExpr struct {
 	AgentCheckpointerInMemory *bool `yaml:"agent_checkpointer_in_memory,omitempty"`
 	// AgentServerReachable: see PredAgentServerReachable.
 	AgentServerReachable *bool `yaml:"agent_server_reachable,omitempty"`
+	// AgentDeepAgentShellExecuteUngated: see PredAgentDeepAgentShellExecuteUngated.
+	AgentDeepAgentShellExecuteUngated *bool `yaml:"agent_deep_agent_shell_execute_ungated,omitempty"`
 
 	// Subagent-scope predicates
 	SubagentGrantsTool       []string `yaml:"subagent_grants_tool,omitempty"`
@@ -127,6 +151,12 @@ type MatchExpr struct {
 	SkillBundledScriptNetworkEgress         *bool               `yaml:"skill_bundled_script_network_egress,omitempty"`
 	SkillBundledScriptReadsSecrets          *bool               `yaml:"skill_bundled_script_reads_secrets,omitempty"`
 	SkillBundledFileHasHardcodedSecret      *bool               `yaml:"skill_bundled_file_has_hardcoded_secret,omitempty"`
+	SkillBundledScriptDecodesAndExecutes    *bool               `yaml:"skill_bundled_script_decodes_and_executes,omitempty"`
+	SkillBundledScriptDestructiveCommand    *bool               `yaml:"skill_bundled_script_destructive_command,omitempty"`
+	SkillBundledScriptPrintsSecret          *bool               `yaml:"skill_bundled_script_prints_secret,omitempty"`
+	SkillBundledFileIsOpaque                *bool               `yaml:"skill_bundled_file_is_opaque,omitempty"`
+	SkillUnpinnedInstall                    *bool               `yaml:"skill_unpinned_install,omitempty"`
+	SkillDownloadExecUnverified             *bool               `yaml:"skill_download_exec_unverified,omitempty"`
 	SkillDescriptionToolMismatch            *bool               `yaml:"skill_description_tool_mismatch,omitempty"`
 	SkillHasDescription                     *bool               `yaml:"skill_has_description,omitempty"`
 	SkillIsAgentSpecific                    *bool               `yaml:"skill_is_agent_specific,omitempty"`
@@ -135,6 +165,11 @@ type MatchExpr struct {
 	SkillNameHasText                        []string            `yaml:"skill_name_has_text,omitempty"`
 	SkillDescriptionHasText                 []string            `yaml:"skill_description_has_text,omitempty"`
 	SkillTextMatches                        *SkillTextMatchExpr `yaml:"skill_text_matches,omitempty"`
+
+	// Slash-command-scope predicates
+	SlashCommandAllowsUnrestrictedShell *bool    `yaml:"slash_command_allows_unrestricted_shell,omitempty"`
+	SlashCommandModelInvocable          *bool    `yaml:"slash_command_model_invocable,omitempty"`
+	SlashCommandAllowsUnrestrictedTool  []string `yaml:"slash_command_allows_unrestricted_tool,omitempty"`
 
 	// Repo-scope predicates
 	RepoHasSDKInCode                        []string                    `yaml:"repo_has_sdk_in_code,omitempty"`
@@ -160,6 +195,16 @@ type MatchExpr struct {
 	RepoAgentsMdHasHiddenText            *bool `yaml:"repo_agents_md_has_hidden_text,omitempty"`
 	RepoHarnessGuidanceHasHiddenText     *bool `yaml:"repo_harness_guidance_has_hidden_text,omitempty"`
 	RepoGuidanceFileHasHiddenText        *bool `yaml:"repo_guidance_file_has_hidden_text,omitempty"`
+	// Guidance-file text predicates (AGCFG-022, AGCFG-023).
+	RepoGuidanceTextMatches              *GuidanceTextMatchExpr `yaml:"repo_guidance_text_matches,omitempty"`
+	RepoGuidanceDirectsUnverifiedInstall *bool                  `yaml:"repo_guidance_directs_unverified_install,omitempty"`
+	// Trace predicates (OBS-015, OBS-016).
+	RepoJudgeModelFloatingAlias *bool    `yaml:"repo_judge_model_floating_alias,omitempty"`
+	RepoOtelSpanAttrsMissing    []string `yaml:"repo_otel_span_attrs_missing,omitempty"`
+	RepoHasConsequentialTool    *bool    `yaml:"repo_has_consequential_tool,omitempty"`
+	// Agent-config PR approval and CODEOWNERS predicates (CI-006, CI-007).
+	RepoAgentCodeApprovesPRs *bool `yaml:"repo_agent_code_approves_prs,omitempty"`
+	RepoCodeownersGap        *bool `yaml:"repo_codeowners_gap,omitempty"`
 
 	// CI workflow predicates (category ci). Each is true when the corresponding
 	// CIWorkflowFacts slice is non-empty (one hit per agent step; per checkout step for CI-003).
@@ -172,6 +217,60 @@ type MatchExpr struct {
 	RepoSettingsPreapproveUserContentFetch *bool `yaml:"repo_settings_preapprove_user_content_fetch,omitempty"`
 	RepoSettingsAllowExecCapablePrefix     *bool `yaml:"repo_settings_allow_exec_capable_prefix,omitempty"`
 	RepoSettingsEnvRedirectsModelEndpoint  *bool `yaml:"repo_settings_env_redirects_model_endpoint,omitempty"`
+	RepoSettingsAllowAllBash               *bool `yaml:"repo_settings_allow_all_bash,omitempty"`
+	RepoScriptRunsAgentCliWithBypassFlag   *bool `yaml:"repo_script_runs_agent_cli_with_bypass_flag,omitempty"`
+	RepoAgentServerAllowsAnyOrigin         *bool `yaml:"repo_agent_server_allows_any_origin,omitempty"`
+	RepoAgentServerExposedWithoutKey       *bool `yaml:"repo_agent_server_exposed_without_key,omitempty"`
+	RepoSettingsAllowUnscopedGrant         *bool `yaml:"repo_settings_allow_unscoped_grant,omitempty"`
+	// RepoSettingsAllowOutsideProjectPath: static batch 13 (schema 59), AGCFG-027.
+	RepoSettingsAllowOutsideProjectPath    *bool `yaml:"repo_settings_allow_outside_project_path,omitempty"`
+	RepoClaudeSettingsLocalCommitted       *bool `yaml:"repo_claude_settings_local_committed,omitempty"`
+	RepoMCPConfigLaunchesDeprecatedPackage *bool `yaml:"repo_mcp_config_launches_deprecated_package,omitempty"`
+	RepoMCPHardcodedCredential             *bool `yaml:"repo_mcp_hardcoded_credential,omitempty"`
+	// RepoMCPConfigEnvLoadsCode: a JSON MCP client config server entry whose env sets a code-loading variable (MCPCFG-007).
+	RepoMCPConfigEnvLoadsCode *bool `yaml:"repo_mcp_config_env_loads_code,omitempty"`
+
+	// RepoCallKwargMatches is a list of call-site specs; the predicate holds when repo code
+	// has a call that matches any one of them (AGCFG-019, 020, 021). It reads
+	// RepoInventory.CallKwargs.
+	RepoCallKwargMatches []CallKwargSpec `yaml:"repo_call_kwarg_matches,omitempty"`
+
+	// RepoSourceReachesSink: a one-function flow from model output or a function parameter to a
+	// shell, code-execution or resume sink in repo code (RAW-003, CSDK-209); see RepoSourceReachesSinkExpr.
+	RepoSourceReachesSink *RepoSourceReachesSinkExpr `yaml:"repo_source_reaches_sink,omitempty"`
+
+	// RepoMCPServerBindsAllInterfacesUnprotected is true when MCP server code starts an HTTP
+	// transport on a literal wildcard host with no auth or allow-list in the file (MCP-203).
+	RepoMCPServerBindsAllInterfacesUnprotected *bool `yaml:"repo_mcp_server_binds_all_interfaces_unprotected,omitempty"`
+
+	// MCP code predicates (MCP-204 to MCP-210). Each is true when the matching MCPCodeFact kind
+	// is present in the inventory.
+	RepoMCPPrefixContainmentUnsafe        *bool `yaml:"repo_mcp_prefix_containment_unsafe,omitempty"`
+	RepoMCPStdioClientNonliteralCommand   *bool `yaml:"repo_mcp_stdio_client_nonliteral_command,omitempty"`
+	RepoMCPServerBearerWithoutAudience    *bool `yaml:"repo_mcp_server_bearer_without_audience,omitempty"`
+	RepoMCPClientOpensServerURL           *bool `yaml:"repo_mcp_client_opens_server_url,omitempty"`
+	RepoMCPServerSharesTransport          *bool `yaml:"repo_mcp_server_shares_transport,omitempty"`
+	RepoMCPServerDNSRebindingDisabled     *bool `yaml:"repo_mcp_server_dns_rebinding_disabled,omitempty"`
+	RepoMCPServerInstallsPackageFromInput *bool `yaml:"repo_mcp_server_installs_package_from_input,omitempty"`
+
+	// Static batch 12 (schema 58). The first two read the MCPCodeFact kind of the same meaning.
+	RepoTLSVerifyOffInCertHandler         *bool `yaml:"repo_tls_verify_off_in_cert_handler,omitempty"`
+	RepoMCPResultErrorDropped             *bool `yaml:"repo_mcp_result_error_dropped,omitempty"`
+	RepoAgentConfigOverridesModelEndpoint *bool `yaml:"repo_agent_config_overrides_model_endpoint,omitempty"`
+	RepoGuidanceProhibitionUnenforced     *bool `yaml:"repo_guidance_prohibition_unenforced,omitempty"`
+
+	// Static batch 14 (schema 60). The last two read the MCPCodeFact kind of the same meaning.
+	RepoSettingsReopensCredentialLocation *bool `yaml:"repo_settings_reopens_credential_location,omitempty"`
+	RepoSettingsHTTPHookOutsideSandbox    *bool `yaml:"repo_settings_http_hook_outside_sandbox,omitempty"`
+	RepoAIOSandboxPublishedOnAllHosts     *bool `yaml:"repo_aio_sandbox_published_on_all_hosts,omitempty"`
+	RepoMCPListenWithoutHost              *bool `yaml:"repo_mcp_listen_without_host,omitempty"`
+	RepoJWTIssuerFromToken                *bool `yaml:"repo_jwt_issuer_from_token,omitempty"`
+	SkillFileCharsetHazard                *bool `yaml:"skill_file_charset_hazard,omitempty"`
+	ToolUpdateOmissionUnstated            *bool `yaml:"tool_update_omission_unstated,omitempty"`
+	// Static batch 11 (schema 57). Each reads the MCPCodeFact kind of the same meaning.
+	RepoHTTPHostOnlyLocalGate         *bool `yaml:"repo_http_host_only_local_gate,omitempty"`
+	RepoAllowlistHelperSkipsMissingID *bool `yaml:"repo_allowlist_helper_skips_missing_id,omitempty"`
+	RepoOpenlitGuardFailsOpen         *bool `yaml:"repo_openlit_guard_fails_open,omitempty"`
 
 	// Observability predicates. repo_has_observability is ALSO valid at agent
 	// scope (the first dual-scope predicate in the catalog) — see EvaluateAgent.
@@ -196,6 +295,11 @@ type MatchExpr struct {
 	RepoOtelLabelsToolSpanFailureUnsafe *bool `yaml:"repo_otel_labels_tool_span_failure_unsafe,omitempty"`
 	RepoOtelLabelsAttemptConstant       *bool `yaml:"repo_otel_labels_attempt_constant,omitempty"`
 	RepoOtelLabelsRunEndSuccessOnly     *bool `yaml:"repo_otel_labels_run_end_success_only,omitempty"`
+
+	// Reasoning-label predicates (OBS-013..014). Test-file signals never count.
+	RepoOtelLabelsReasoningUnhashed *bool `yaml:"repo_otel_labels_reasoning_unhashed,omitempty"`
+	RepoOtelLabelsReasoningLabelled *bool `yaml:"repo_otel_labels_reasoning_labelled,omitempty"`
+	RepoModelReasoningEnabled       *bool `yaml:"repo_model_reasoning_enabled,omitempty"`
 
 	// RepoLangGraphPlatformConfigPresent is ALSO valid at agent scope (dual-scope,
 	// like repo_has_observability): a langgraph.json means LangGraph Platform
@@ -228,6 +332,25 @@ type MatchExpr struct {
 // same word-boundary/inflection matching as Terms.
 type SkillTextMatchExpr struct {
 	Fields         []string `yaml:"fields"`
+	Terms          []string `yaml:"terms"`
+	RequireContext []string `yaml:"require_context,omitempty"`
+	ExcludeContext []string `yaml:"exclude_context,omitempty"`
+}
+
+// GuidanceTextMatchExpr matches the sentences of the agent guidance files
+// (repo_guidance_text_matches). A sentence ends at a line break or at ".", "!"
+// or "?" followed by white space. A group matches a sentence that contains one of
+// its Terms, one of its RequireContext phrases when that list is non-empty, and
+// none of its ExcludeContext phrases. Phrases are fixed text, matched
+// case-insensitively; a phrase that starts or ends with a letter or digit must
+// sit on a word boundary there. The predicate is true when any group matches any
+// sentence.
+type GuidanceTextMatchExpr struct {
+	Groups []GuidanceTextGroup `yaml:"groups"`
+}
+
+// GuidanceTextGroup is one set of phrases for GuidanceTextMatchExpr.
+type GuidanceTextGroup struct {
 	Terms          []string `yaml:"terms"`
 	RequireContext []string `yaml:"require_context,omitempty"`
 	ExcludeContext []string `yaml:"exclude_context,omitempty"`
@@ -279,6 +402,18 @@ type HostedToolKwargValueExpr struct {
 	Value string `yaml:"value"` // compared after quote-stripping for string literals
 }
 
+// CallKwargSpec is one alternative of repo_call_kwarg_matches. Callee lists exact callee
+// names (the last name of the call, so `mcp.StdioServerParameters(...)` is
+// StdioServerParameters); CalleeContains lists substrings of the callee name, compared in lower
+// case; with both empty any callee matches. Kwarg is the keyword or object-property name and
+// Value is the judged value: environ (the whole parent environment), true or false.
+type CallKwargSpec struct {
+	Callee         []string `yaml:"callee,omitempty"`
+	CalleeContains []string `yaml:"callee_contains,omitempty"`
+	Kwarg          string   `yaml:"kwarg"`
+	Value          string   `yaml:"value"`
+}
+
 // MCPServerKwargExpr matches the absence of a kwarg on an MCP server instance
 // of any of the named classes wired to the agent via mcp_servers=/mcpServers:
 // (e.g. MCPServerStdio's tool_filter). Classes is a list, not a single string
@@ -313,4 +448,27 @@ type CallWithoutKwargExpr struct {
 type CallUsesUnnormalizedPathParamExpr struct {
 	Callees        []string `yaml:"callees,omitempty"`
 	CalleePrefixes []string `yaml:"callee_prefixes,omitempty"`
+}
+
+// AgentToolsMatchExpr fires when one tool the agent holds takes a parameter named in ParamNames
+// (case-insensitive, exact) and a different tool the agent holds has a name that matches
+// OtherToolNameRegex. The tool name is split at lower-to-upper case changes and at hyphens
+// into underscore form and lowercased before the match.
+type AgentToolsMatchExpr struct {
+	ParamNames         []string `yaml:"param_names"`
+	OtherToolNameRegex string   `yaml:"other_tool_name_regex"`
+}
+
+// AgentConsequentialToolUngatedExpr fires when an agent holds a tool whose ToolDef.Effects
+// include one of Effects (named, shell, code_exec, file_write) and no gate is shown. A gate
+// is a tool decorator or wrapper kwarg in ToolGateKwargs (present, value not False or None),
+// a body call in ToolGateCalls (interrupt, request_confirmation, ApprovalRequired), an agent
+// kwarg in AgentGateKwargs (present, not None), or a name from AgentGateText in the text of
+// any agent kwarg.
+type AgentConsequentialToolUngatedExpr struct {
+	Effects         []string `yaml:"effects"`
+	ToolGateKwargs  []string `yaml:"tool_gate_kwargs,omitempty"`
+	ToolGateCalls   []string `yaml:"tool_gate_calls,omitempty"`
+	AgentGateKwargs []string `yaml:"agent_gate_kwargs,omitempty"`
+	AgentGateText   []string `yaml:"agent_gate_text,omitempty"`
 }

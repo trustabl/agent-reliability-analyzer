@@ -1,0 +1,39 @@
+policy:
+  id: mcp_update_tool_omission
+  name: Update tool does not state what omitted fields do
+  category: mcp
+  description: >
+    Tool-scoped rule for an MCP tool that updates a record through optional parameters and does not
+    say whether an omitted or null parameter keeps the stored value, resets it or clears it.
+
+rules:
+  - id: MCP-229
+    title: Update tool does not say what omitted or null fields do
+    severity: medium
+    confidence: 0.4
+    language: python
+    applies_to:
+      - mcp_tool
+    scope: tool
+    match:
+      tool_update_omission_unstated: true
+    explanation: >
+      The tool's name starts with update_, patch_ or set_, it has two or more optional parameters,
+      and neither its description nor its parameter list uses a word that states what an omitted or
+      null field does. The arXiv paper "Nothing Is Harder Than Nothing, Until You Write It Down:
+      Absence Conventions in Stateful Tool Use" (2611.41768, submitted 30 Nov 2026) measured models
+      calling update tools: "accuracy was 76.9% when omission kept the field unchanged and 3.8% when
+      it reset the field to a default", and "defining the operations and adding a rule table raised
+      accuracy under reversed rules by 39.8 percentage points". A model that has to guess the rule
+      sends a call whose effect on the stored record differs from the one it meant.
+      Limits of this check: it reads Python tools. The word list (omit, left out, unchanged, not
+      provided, retain, preserve, reset, clear, null means, if none and similar) is the pack's own
+      choice, and a description that uses one of those words for another purpose counts as stating
+      the rule. A tool with fewer than two optional parameters, a tool named in another way (edit_,
+      modify_, upsert_) and a TypeScript tool are not judged. Optional parameters are counted from
+      the signature: a default value, or an Optional or None annotation. The check does not read
+      the function body, so it cannot tell whether the tool keeps or clears an omitted field.
+    fix: >
+      State the rule in the description: say whether an omitted parameter leaves the stored value
+      unchanged, and whether an explicit null clears it or resets it to a default. A short table of
+      the three cases (omitted, null, a value) is enough.

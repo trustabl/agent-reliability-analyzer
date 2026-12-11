@@ -12,7 +12,7 @@
   <a href="https://github.com/trustabl/agent-reliability-rules"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftrustabl%2Fagent-reliability-rules%2Fmain%2Fbadges%2Frules.json" alt="Detection rule count"></a>
   <a href="COVERAGE.md"><img src="https://img.shields.io/badge/SDKs-9-blue" alt="9 SDKs supported"></a>
   <a href="COVERAGE.md"><img src="https://img.shields.io/badge/languages-7-blue" alt="7 languages supported"></a>
-  <a href="COVERAGE.md"><img src="https://img.shields.io/badge/scopes-5-blue" alt="5 detection scopes"></a>
+  <a href="COVERAGE.md"><img src="https://img.shields.io/badge/scopes-6-blue" alt="6 detection scopes"></a>
   <a href="COVERAGE.md"><img src="https://img.shields.io/badge/surfaces-tools%20%C2%B7%20agents%20%C2%B7%20subagents%20%C2%B7%20skills%20%C2%B7%20plugins-blue" alt="Analyzed surfaces"></a>
   <a href="README.md#output-modes"><img src="https://img.shields.io/badge/output-human%20%7C%20JSON%20%7C%20SARIF-blue" alt="Output formats"></a>
 </p>
@@ -24,22 +24,23 @@
 Deterministic static analysis for agent code, across nine SDKs and seven languages.
 It runs entirely on your machine: no cloud scanner, no account, no code upload, no LLM.
 
-Agent reliability coverage as of Oct 2026: 340+ rules · 9 SDKs · 7 languages · 5 scopes
+Agent reliability coverage as of Dec 2026: 460+ rules · 9 SDKs · 7 languages · 6 scopes
 
-If Agent Reliability Analyzer saves you a production incident, please ⭐ the repo — it helps other teams find it.
+Found this useful? A ⭐ helps it get discovered.
 
 ---
 
 <a id="trustabl-partners"></a>
 <h2 align="center">Trustabl partners — install from the catalogue you already use</h2>
 <p align="center">
-  <sub>One agent reliability engine, ten front doors.</sub>
+  <sub>One agent reliability engine, twelve front doors.</sub>
 </p>
 
 <table align="center">
   <tr>
     <td align="center" width="200">
       <a href="https://registry.modelcontextprotocol.io/?q=trustabl"><b>MCP Registry</b></a> &middot;
+      <a href="https://glama.ai/mcp/servers/trustabl/agent-reliability-analyzer"><b>Glama</b></a> &middot;
       <a href="https://mcprush.com/trustabl"><b>mcprush</b></a><br>
       <sub>Scan from any<br>MCP-aware client</sub>
     </td>
@@ -59,8 +60,9 @@ If Agent Reliability Analyzer saves you a production incident, please ⭐ the re
       <sub>Findings as you<br>write, in the editor</sub>
     </td>
     <td align="center">
-      <a href="https://cursor.directory/plugins/trustabl"><b>Cursor</b></a><br>
-      <sub>Same scan, wired<br>in as an MCP server</sub>
+      <a href="https://cursor.directory/plugins/trustabl"><b>Cursor</b></a> &middot;
+      <a href="https://geminicli.com/extensions/?name=trustablagent-reliability-analyzer"><b>Gemini CLI</b></a><br>
+      <sub>Same scan, wired in as<br>an MCP server or extension</sub>
     </td>
     <td align="center">
       <a href="https://github.com/trustabl/agent-reliability-analyzer/releases"><b>CLI</b></a><br>
@@ -81,6 +83,20 @@ If Agent Reliability Analyzer saves you a production incident, please ⭐ the re
       <sub>Official pipe, no<br>install step needed</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center">
+      <a href="https://marketplace.visualstudio.com/items?itemName=Trustabl.trustabl-azure-devops-extension"><b>Azure DevOps</b></a><br>
+      <sub>Pipeline task with<br>a severity gate</sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/trustabl/trustabl-aws"><b>AWS CodePipeline</b></a><br>
+      <sub>CodeBuild step for<br>CodePipeline and CodeCatalyst</sub>
+    </td>
+    <td align="center">
+      <a href="https://www.npmjs.com/package/@trustabl/code-execution-agent-reliability-analyzer"><b>Code execution</b></a><br>
+      <sub>Your agent writes and runs<br>code that calls the scanner</sub>
+    </td>
+  </tr>
 </table>
 
 <p align="center">
@@ -91,6 +107,12 @@ If Agent Reliability Analyzer saves you a production incident, please ⭐ the re
 </p>
 
 ---
+
+<p align="center">
+  <a href="https://www.star-history.com/#trustabl/agent-reliability-analyzer&Date">
+    <img src="https://api.star-history.com/svg?repos=trustabl/agent-reliability-analyzer&type=Date" alt="GitHub stars over time for trustabl/agent-reliability-analyzer" width="800">
+  </a>
+</p>
 
 Trustabl scans an agent repository for the gaps that break agents in production:
 tool descriptions too vague for a model to know when to use them, missing retry
@@ -203,10 +225,10 @@ implementation reference see [ARCHITECTURE.md](ARCHITECTURE.md); for the
 at-a-glance SDK coverage matrix see [COVERAGE.md](COVERAGE.md).
 
 <a id="what-it-analyzes--the-five-scope-model"></a>
-## What it analyzes — agent reliability across five scopes
+## What it analyzes — agent reliability across six scopes
 
 Agent Reliability Analyzer does not treat a repository as one undifferentiated
-blob. Every agent reliability rule is classified into exactly one of five scopes,
+blob. Every agent reliability rule is classified into exactly one of six scopes,
 and each scope receives a different typed input:
 
 - **`tool`** — fires once per tool definition. Input: a `ToolDef` (a
@@ -248,9 +270,22 @@ and each scope receives a different typed input:
   inventory. Catches a skill that auto-approves unrestricted `Bash`
   (CSKILL-001), runs a dynamic-context command that performs network egress
   or reads secrets before the model sees it (CSKILL-003), or is
-  model-invocable while granting side-effecting tools (CSKILL-050). Skills
+  model-invocable while granting side-effecting tools (CSKILL-050), ships a script
+  that decodes a payload and runs it (CSKILL-088), runs a destructive host command
+  (CSKILL-089), holds an archive or binary (CSKILL-090) or installs without a pinned
+  version (CSKILL-091). Skills
   are markdown, so skill rules carry no `language:`; the `claude_skill`
   pack loads whenever a `SKILL.md` is present.
+- **`slash_command`** — fires once per `.claude/commands/*.md` slash command.
+  Input: a `SlashCommandDef` (`allowed-tools` → `ToolGrants[]`,
+  `disable-model-invocation`). Claude Code treats a command file as a skill
+  that takes the same frontmatter, so the same grants matter: a command that
+  pre-approves unrestricted `Bash` (CCMD-001), pre-approves file writes while
+  the model can start it (CCMD-002), or pre-approves `WebSearch` or an
+  unrestricted `WebFetch` (CCMD-003). A scoped grant such as
+  `Bash(git status *)` or `WebFetch(domain:example.com)` is silent. Command
+  findings are not part of surface scoring yet, so a repo's score does not
+  change when it ships commands.
 - **`repo`** — fires once per scan against the whole inventory. Catches
   project-wide gaps such as the OpenAI Agents SDK being present with no
   custom trace processor configured.
@@ -474,7 +509,7 @@ files in the scanned repo. Fixes are applied only when you opt in with
 - **Observability signals** (`observability`) — the instrumentation found in
   code, one record per fact: the vendor (OpenTelemetry, Langfuse, Logfire,
   Phoenix/OpenInference, OpenLLMetry, Braintrust, Weave, AgentOps, MLflow,
-  Datadog LLM Observability, LangSmith) and whether it is merely **imported** or
+  Datadog LLM Observability, LangSmith, LangWatch) and whether it is merely **imported** or
   actually **initialized**, with the file and line. That distinction is the
   point: a repo that imports a tracing SDK and never starts it looks
   instrumented in its manifest and produces no traces at all. Detected
@@ -482,11 +517,12 @@ files in the scanned repo. Fixes are applied only when you opt in with
   runtime traces.
 - **Process labels** (`otel_labels`) — the `agent-reliability-otel-labels`
   calls found in code (import, `Run` construction, run start, tool-span label,
-  run end) and any `trustabl.*` label keys written by hand, with the file and
-  line and the facts the OBS-006..012 rules read: whether a `Run` is shared,
-  whether a label runs when the tool fails, whether `attempt` is a fixed
-  number, and the literal `side_effect` / `exit_reason` values. Python and
-  TypeScript/JavaScript only. Not folded into the scan ID.
+  run end, reasoning label) and any `trustabl.*` label keys written by hand, with
+  the file and line and the facts the OBS-006..014 rules read: whether a `Run` is
+  shared, whether a label runs when the tool fails, whether `attempt` is a fixed
+  number, the literal `side_effect` / `exit_reason` values, which model options
+  turn reasoning on, and whether a hand-written reasoning value could be the text
+  itself. Python and TypeScript/JavaScript only. Not folded into the scan ID.
 
 - **Server entrypoints** (`entrypoints`, omitted when none) — Python functions a
   server framework invokes for an external request or job: FastAPI and Flask
@@ -696,6 +732,17 @@ gh attestation verify <archive> --repo trustabl/agent-reliability-analyzer
 > old slug (`--repo trustabl/trustabl`): the Sigstore certificate binds the
 > repository path as it was at signing time, so the recorded identity cannot
 > follow a rename.
+
+### Updating
+
+`trustabl update` installs the latest release over a binary you downloaded
+directly, after checking it against the release's `checksums.txt`
+(`trustabl update --check` only reports). Interactive scans run the same check
+automatically, at most once a day, and print one line when they update.
+Homebrew, Scoop, npm, Docker and plugin installs are never replaced: the line
+says how to upgrade them instead. CI runs and integrations never update on
+their own, so a pinned version stays pinned. Set `TRUSTABL_NO_UPDATE=1` to turn
+the automatic check off.
 
 ### Claude Code plugin
 
@@ -1127,19 +1174,20 @@ trustabl forge --policy google_adk --lang go
 
 | Category | SDK / framework |
 |---|---|
-| `claude_sdk` | Claude Agent SDK (Python + TypeScript) |
+| `claude_sdk` | Claude Agent SDK (Python + TypeScript), including a function parameter passed to `ClaudeAgentOptions(resume=...)` (CSDK-209) |
 | `openai_sdk` | OpenAI Agents SDK (Python + TypeScript) |
 | `google_adk` | Google Agent Development Kit (Python + TypeScript) |
-| `mcp` | Model Context Protocol servers |
-| `langchain` | LangChain / LangGraph (Python + TypeScript) |
+| `mcp` | Model Context Protocol servers, plus client launch, authentication and transport code patterns, and a tool parameter that reaches a subprocess, file, `eval` or memory scope call in the same function (MCP-215, 216, 217, 219, 220) or selects the callable through `getattr` or `import_module` (MCP-224), a parameter built into SQL (MCP-218), a credential-named environment value returned (MCP-221, 222), a credential in a custom header with redirects left on (MCP-226, 227) management routes limited to local callers by the Host header alone (MCP-228), and an update tool that does not state what omitted or null fields do (MCP-229) |
+| `langchain` | LangChain / LangGraph (Python + TypeScript), including a tool parameter built into a vector-store filter or a store namespace (LC-204, LC-205) |
 | `crewai` | CrewAI (Python) |
 | `pydantic_ai` | Pydantic AI (Python) |
 | `vercel_ai` | Vercel AI SDK (TypeScript) |
 | `autogen` | AutoGen / AG2 (Python) |
-| `claude_skill` | Claude Code skills (`SKILL.md`) |
-| `raw_llm_sdk` | Bare `anthropic` / `openai` client tool loops (not an agent framework) |
-| `agent_config` | Harness config committed to a repo that runs code or grants authority before the folder is trusted (`.claude/settings.json`, `.mcp.json`, `.gemini/.env`, `.vscode/settings.json`, `.codex/config.toml`) |
-| `ci` | Coding agents run from GitHub Actions workflows (`.github/workflows/*.yml`) on events any GitHub user can cause |
+| `claude_skill` | Claude Code skills (`SKILL.md`), including a Python script that prints a credential-named environment value (CSKILL-094) and a download that is installed or run with no hash or signature check (CSKILL-095) and a file that is not valid UTF-8 or is read with a lossy decode (CSKILL-096) |
+| `raw_llm_sdk` | Bare `anthropic` / `openai` client tool loops (not an agent framework), and model output that reaches a shell or code-execution call (RAW-003) |
+| `agent_config` | Harness config committed to a repo that runs code or grants authority before the folder is trusted (`.claude/settings.json`, `.mcp.json`, `.gemini/.env`, `.vscode/settings.json`, `.codex/config.toml`), including interpreter and unscoped allow rules (AGCFG-017), a Read or Edit allow rule on the filesystem root, the home directory or an absolute path (AGCFG-027), a non-ignored `settings.local.json` (AGCFG-018), archived MCP reference servers (MCPCFG-006), an env entry that loads code into an MCP server (MCPCFG-007), risky instructions in agent guidance files (AGCFG-022) and installs the manifests do not declare (AGCFG-023), a prohibition in a guidance file with no deny rule or hook (AGCFG-026) and an OpenCode `baseURL` on an unlisted host (AGCFG-025); and call-site literals in application code: an MCP stdio server started with the whole parent environment (AGCFG-019), an SSRF guard in logging mode (AGCFG-020) and `trust_remote_code=True` (AGCFG-021), a sandbox write grant over a credential location (AGCFG-028) and an HTTP guard hook outside the sandbox allowlist (AGCFG-029) |
+| `agent_server` | Exposure of a server the repo runs for an agent: a `*` origin list on a Google ADK server (Spring `application*.properties` / `.yml`, `get_fast_api_app`, `AdkApiServer`, `adk web --allow_origins`) and an OpenHands agent server bound to a non-loopback `--host` and published in compose or `docker run` with no session API key name, an allowlist helper that returns when the identifier it extracted is missing (AGSRV-003), TLS verification turned off in the handler of a certificate error (AGSRV-004) and an adapter that returns MCP tool-result content without reading the error status (MCP-230), the AIO Sandbox port published on all interfaces (AGSRV-005), a Node MCP HTTP server that calls `listen` with no host (MCP-231) and a `jwtVerify` issuer taken from the token itself (MCP-232) |
+| `ci` | Coding agents run from GitHub Actions workflows (`.github/workflows/*.yml`) on events any GitHub user can cause; agent-invocable pull request approval commands and CODEOWNERS coverage of the agent workflows |
 | `openshell` | Shell-invocation tools (no rules in the current pack) |
 
 Multiple categories are comma-separated: `--policy openai_sdk,mcp`.
@@ -1174,6 +1222,10 @@ Multiple categories are comma-separated: `--policy openai_sdk,mcp`.
   Pydantic AI (Python), the OpenAI Agents SDK (Python, TypeScript),
   LangChain / LangGraph (Python), CrewAI (Python), AutoGen (Python), and MCP
   client sessions (Python). Other frameworks get the language block only.
+  When a dependency manifest declares LangWatch (Python or TypeScript), that
+  language's setup keeps the project's LangWatch setup call instead of adding
+  a second tracer provider, and shows how to send plain OpenTelemetry spans to
+  LangWatch over HTTP.
   Non-OpenTelemetry tracing stacks are not covered. The section is left out
   when no supported language is found, and when `claude_skill` is the only
   category (Agent Skills are `SKILL.md` files, not agent code to trace).
@@ -1433,7 +1485,7 @@ rule your build does understand (a missing field, a bad value) is **not**
 forward-skipped — it still hard-fails the load, so real authoring errors are
 never silently dropped.
 
-To evaluate the skipped rules, **upgrade Trustabl** to a build whose
+To evaluate the skipped rules, **upgrade Trustabl** (`trustabl update`) to a build whose
 `SupportedSchemaVersion` (see `internal/rules/schema_version.go`) covers the
 pack. No action is needed if you're comfortable running the subset.
 

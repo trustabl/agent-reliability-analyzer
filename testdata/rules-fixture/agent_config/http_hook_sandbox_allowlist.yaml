@@ -1,0 +1,41 @@
+policy:
+  id: agent_config_http_hook_sandbox_allowlist
+  name: HTTP guard hook is not reachable through the sandbox network allowlist
+  category: agent_config
+  description: >
+    Repo-scoped rule for a committed Claude Code settings file that turns the Bash sandbox on and
+    defines an http hook on PreToolUse or PermissionRequest whose host is not in
+    sandbox.network.allowedDomains, with no onFailure of block. The pack loads for each scan, so the
+    rule's own predicate does the gating. Fires once per scan, attributed to the first offending hook.
+
+rules:
+  - id: AGCFG-029
+    title: HTTP guard hook names a host missing from the sandbox network allowlist and does not block on failure
+    severity: medium
+    confidence: 0.4
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_settings_http_hook_outside_sandbox: true
+    explanation: >
+      A committed Claude Code settings file sets sandbox.enabled to true and defines a hook of type
+      http on PreToolUse or PermissionRequest. The hook's host is not listed in
+      sandbox.network.allowedDomains, and the hook does not set onFailure to "block". The hooks page
+      states for the url field: "If the Bash sandbox is on, add the URL's host to
+      `sandbox.network.allowedDomains`", and for failures: "On most events, when a hook fails or
+      times out, Claude Code still carries out the action." The Claude Code changelog for 2.1.339
+      reads: "Changed how HTTP hooks are sent behind a company proxy with the Bash sandbox on; list
+      each hook's host in `sandbox.network.allowedDomains`". A guard hook that cannot reach its
+      endpoint is a failed hook, so the tool call goes ahead with no check.
+      Limits of this check: it reads one settings file at a time, so an allowlist or a sandbox
+      setting held in another settings file is not seen, and the rule can fire on a hook that is
+      reachable through a merged allowlist. Whether a proxy is in use is not visible in the repo.
+      A localhost or loopback host, a URL with a variable reference, and an entry that is a wildcard
+      for the host are not judged as missing. Command and mcp_tool hooks, and events other than
+      PreToolUse and PermissionRequest, are not read. The hooks page ties onFailure to Claude Code
+      2.1.295 and later.
+    fix: >
+      Add the hook's host to sandbox.network.allowedDomains, and set "onFailure": "block" on a hook
+      that enforces policy so that an unreachable endpoint stops the action instead of letting it go
+      ahead.

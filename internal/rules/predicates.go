@@ -16,7 +16,13 @@ import (
 // ─── bool predicates ─────────────────────────────────────────────────────────
 
 func PredHasDocstring(t models.ToolDef) bool {
-	return strings.TrimSpace(t.Description) != ""
+	return strings.TrimSpace(t.Description) != "" || descriptionComputed(t)
+}
+
+// descriptionComputed reports a TypeScript MCP tool whose description is written but computed
+// (a call, a template with substitutions, a property read), so its text is not known.
+func descriptionComputed(t models.ToolDef) bool {
+	return t.Facts["description_computed"] == "true"
 }
 
 func PredHasParams(t models.ToolDef) bool {
@@ -85,8 +91,7 @@ func PredHasShellCall(t models.ToolDef, pf analysis.ParsedFile) bool {
 			return true
 		}
 		c := astutil.NodeText(fn, pf.Source)
-		if strings.HasPrefix(c, "subprocess.") || c == "os.system" || c == "os.popen" ||
-			strings.HasPrefix(c, "os.spawn") {
+		if analysis.IsPyShellCallee(c) || c == "os.popen" {
 			found = true
 			return false
 		}
@@ -125,8 +130,7 @@ func PredHasCodeExecCall(t models.ToolDef, pf analysis.ParsedFile) bool {
 		if fn == nil {
 			return true
 		}
-		switch astutil.NodeText(fn, pf.Source) {
-		case "eval", "exec", "compile":
+		if analysis.IsPyCodeExecCallee(astutil.NodeText(fn, pf.Source)) {
 			found = true
 			return false
 		}
@@ -324,6 +328,17 @@ func PredHasHTTPCallWithoutTimeout(t models.ToolDef) bool {
 	return t.Facts["http_no_timeout"] == "true"
 }
 
+// PredToolCredentialHeaderFollowsRedirects reports whether the tool handler sends a credential in
+// a header other than Authorization (X-API-Key and similar) on an HTTP call to a host the code
+// does not fix, with redirects left on. Python reads the function body; TypeScript reads the
+// cred_header_redirect fact that tsHandlerFacts records for fetch calls.
+func PredToolCredentialHeaderFollowsRedirects(t models.ToolDef, pf analysis.ParsedFile) bool {
+	if models.IsTSOrJS(t.Language) {
+		return t.Facts["cred_header_redirect"] == "true"
+	}
+	return analysis.ToolCredHeaderFollowsRedirectsPy(analysis.FindFunctionNode(t, pf), pf.Source)
+}
+
 // ─── string-list predicates ───────────────────────────────────────────────────
 
 // toolNameForMatch returns the name predicates should match against.
@@ -357,6 +372,18 @@ func PredNameHasPrefix(prefixes []string, t models.ToolDef) bool {
 		}
 	}
 	return false
+}
+
+// PredToolDescriptionHasHiddenText implements tool_description_has_hidden_text: the tool's
+// description holds zero-width, Unicode Tags-block or bidirectional-override characters, using
+// the same code-point test and exemptions as the guidance-file rules (AGCFG-009/013). It reads
+// ToolDef.Description (a Python docstring, or a TypeScript string-literal description) and, for
+// a Python tool, the raw `description=` decorator argument. The text is never returned.
+func PredToolDescriptionHasHiddenText(t models.ToolDef) bool {
+	if analysis.HasHiddenText(t.Description) {
+		return true
+	}
+	return analysis.HasHiddenText(t.Config["description"])
 }
 
 // ClaimUseAbsent is the tool_claim_use value for a tool that declares no
@@ -461,6 +488,9 @@ func PredHasDescriptionText(needles []string, t models.ToolDef) bool {
 // shorter than n characters — a stub description too short to give the model
 // a usable selection signal.
 func PredDescriptionLengthLt(t models.ToolDef, n int) bool {
+	if descriptionComputed(t) {
+		return false // text unknown: it cannot be called too short
+	}
 	return len(strings.TrimSpace(t.Description)) < n
 }
 
@@ -1212,7 +1242,14 @@ func skillGrantIsUnrestricted(g models.ToolGrant) bool {
 // pattern (`Bash(*)` / `Bash(:*)`). allowed-tools is an auto-approval list, not a
 // sandbox, so this lets the skill run any shell command without prompting.
 func PredSkillAllowsUnrestrictedShell(s models.SkillDef) bool {
-	for _, g := range s.ToolGrants {
+	return grantsUnrestrictedShell(s.ToolGrants)
+}
+
+// grantsUnrestrictedShell reports whether any grant is a Bash grant that places
+// no command restriction. Shared by the skill and slash-command predicates so
+// both file kinds (Claude Code treats a command file as a skill) read one rule.
+func grantsUnrestrictedShell(grants []models.ToolGrant) bool {
+	for _, g := range grants {
 		if g.Tool == "Bash" && skillGrantIsUnrestricted(g) {
 			return true
 		}
@@ -1227,21 +1264,51 @@ func PredSkillAllowsUnrestrictedShell(s models.SkillDef) bool {
 // allowed-tools token with no parsed grant (s.AllowedTools fallback) is
 // treated as unrestricted, since a bare token is unrestricted by definition.
 func PredSkillAllowsUnrestrictedTool(s models.SkillDef, names []string) bool {
+	return grantsUnrestrictedTool(s.ToolGrants, s.AllowedTools, names)
+}
+
+// grantsUnrestrictedTool reports whether any of names is granted with no real
+// restriction. A raw allowed-tools token with no parsed grant is treated as
+// unrestricted. Shared by the skill and slash-command predicates.
+func grantsUnrestrictedTool(grants []models.ToolGrant, tokens []string, names []string) bool {
 	want := make(map[string]bool, len(names))
 	for _, n := range names {
 		want[n] = true
 	}
-	for _, g := range s.ToolGrants {
+	for _, g := range grants {
 		if want[g.Tool] && skillGrantIsUnrestricted(g) {
 			return true
 		}
 	}
-	for _, t := range s.AllowedTools {
+	for _, t := range tokens {
 		if want[t] {
 			return true
 		}
 	}
 	return false
+}
+
+// ─── slash-command predicates ─────────────────────────────────────────────────
+
+// PredSlashCommandAllowsUnrestrictedShell reports whether the slash command
+// pre-approves unrestricted shell through allowed-tools: a bare Bash grant or a
+// wildcard pattern (Bash(*) / Bash(:*)).
+func PredSlashCommandAllowsUnrestrictedShell(c models.SlashCommandDef) bool {
+	return grantsUnrestrictedShell(c.ToolGrants)
+}
+
+// PredSlashCommandModelInvocable reports whether the model can start the
+// command itself (disable-model-invocation is not set).
+func PredSlashCommandModelInvocable(c models.SlashCommandDef) bool {
+	return !c.DisableModelInvocation
+}
+
+// PredSlashCommandAllowsUnrestrictedTool reports whether the slash command
+// pre-approves any of names with a genuinely unrestricted grant. A scoped grant
+// (Edit(docs/**), WebFetch(domain:example.com)) does not count; a Write or
+// NotebookEdit grant always counts (Claude Code ignores a path on those).
+func PredSlashCommandAllowsUnrestrictedTool(c models.SlashCommandDef, names []string) bool {
+	return grantsUnrestrictedTool(c.ToolGrants, c.AllowedTools, names)
 }
 
 var (
@@ -1298,6 +1365,70 @@ func PredSkillBundledScriptReadsSecrets(s models.SkillDef) bool {
 func PredSkillBundledFileHasHardcodedSecret(s models.SkillDef) bool {
 	for _, b := range s.BundledFiles {
 		if b.HasHardcodedSecret {
+			return true
+		}
+	}
+	return false
+}
+
+// PredSkillBundledScriptDecodesAndExecutes reports whether any bundled script
+// decodes a payload and runs it: base64 -d piped to a shell or interpreter, or
+// eval or exec over a decoder call. Files under test paths are not counted.
+func PredSkillBundledScriptDecodesAndExecutes(s models.SkillDef) bool {
+	for _, b := range s.BundledFiles {
+		if b.Kind == "script" && b.DecodesAndExecutes {
+			return true
+		}
+	}
+	return false
+}
+
+// PredSkillBundledScriptDestructiveCommand reports whether any bundled script
+// runs a destructive host command on a literal root or home target, a device,
+// or the fork-bomb form. Files under test paths are not counted.
+func PredSkillBundledScriptDestructiveCommand(s models.SkillDef) bool {
+	for _, b := range s.BundledFiles {
+		if b.Kind == "script" && b.DestructiveCommand {
+			return true
+		}
+	}
+	return false
+}
+
+// PredSkillBundledFileIsOpaque reports whether the skill directory ships an
+// archive, a native executable or library, WebAssembly, or Python bytecode.
+func PredSkillBundledFileIsOpaque(s models.SkillDef) bool {
+	for _, b := range s.BundledFiles {
+		if b.Opaque != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// PredSkillUnpinnedInstall reports whether the SKILL.md code blocks or any
+// bundled script installs a package with no exact version or runs a remote
+// script piped to a shell.
+func PredSkillUnpinnedInstall(s models.SkillDef) bool {
+	if s.BodyUnpinnedInstall {
+		return true
+	}
+	for _, b := range s.BundledFiles {
+		if b.Kind == "script" && b.UnpinnedInstall {
+			return true
+		}
+	}
+	return false
+}
+
+// PredSkillDownloadExecUnverified reports whether the SKILL.md code blocks or any bundled script
+// downloads a file and installs or runs it with no hash or signature check between.
+func PredSkillDownloadExecUnverified(s models.SkillDef) bool {
+	if s.BodyDownloadExecUnverified {
+		return true
+	}
+	for _, b := range s.BundledFiles {
+		if b.Kind == "script" && b.DownloadExecUnverified {
 			return true
 		}
 	}
@@ -1954,6 +2085,58 @@ func PredRepoOtelLabelsRunEndSuccessOnly(want bool, inv models.RepoInventory) bo
 	return (otelRunEndSuccessOnlyOffender(inv) != nil) == want
 }
 
+// otelReasoningUnhashedOffender returns the first hand-written trustabl.cot.*
+// value that could be the reasoning itself; nil when there is none.
+func otelReasoningUnhashedOffender(inv models.RepoInventory) *models.OtelLabelsSignal {
+	for _, s := range countedOtelLabels(inv, models.OtelLabelsAttrLiteral) {
+		if s.ValueUnhashed {
+			return &s
+		}
+	}
+	return nil
+}
+
+// otelReasoningConfigEvidence returns the first model option that turns on
+// reasoning; nil when there is none.
+func otelReasoningConfigEvidence(inv models.RepoInventory) *models.OtelLabelsSignal {
+	if opts := countedOtelLabels(inv, models.OtelLabelsReasoningConfig); len(opts) > 0 {
+		return &opts[0]
+	}
+	return nil
+}
+
+// PredRepoOtelLabelsReasoningUnhashed reports whether a trustabl.cot.* key is
+// written by hand with a value that could be the reasoning itself. This is the
+// reasoning labels' one privacy check, so unlike OBS-006..008 it does not credit
+// a hand-written key: it asks what the key was given. Test files never count.
+func PredRepoOtelLabelsReasoningUnhashed(want bool, inv models.RepoInventory) bool {
+	return (otelReasoningUnhashedOffender(inv) != nil) == want
+}
+
+// PredRepoOtelLabelsReasoningLabelled reports whether a model span's reasoning
+// is labelled: a mark_reasoning call, or a trustabl.cot.* key written by hand.
+// Test files never count: a label only a test writes labels no production span.
+func PredRepoOtelLabelsReasoningLabelled(want bool, inv models.RepoInventory) bool {
+	labelled := len(countedOtelLabels(inv, models.OtelLabelsReasoning)) > 0
+	if !labelled {
+		for _, s := range countedOtelLabels(inv, models.OtelLabelsAttrLiteral) {
+			if strings.HasPrefix(s.Key, "trustabl.cot.") {
+				labelled = true
+				break
+			}
+		}
+	}
+	return labelled == want
+}
+
+// PredRepoModelReasoningEnabled reports whether a model option in the source
+// turns reasoning on. It proves the option, not that a given call reasoned, and
+// it cannot see an option set outside the source or a model that reasons by
+// default. Test files never count.
+func PredRepoModelReasoningEnabled(want bool, inv models.RepoInventory) bool {
+	return (otelReasoningConfigEvidence(inv) != nil) == want
+}
+
 // PredRepoClaudeOptionsModeWithoutKwarg fires when a SINGLE discovered
 // ClaudeAgentOptions(...) construction both sets permission_mode to one of
 // e.Modes and does not set e.Kwarg. This correlates the two facts at the
@@ -2057,6 +2240,28 @@ func PredAgentServerReachable(a models.AgentDef, inv models.RepoInventory) bool 
 	return false
 }
 
+// PredAgentDeepAgentShellExecuteUngated is true for a Deep Agent (Class
+// "DeepAgent") whose backend= discovery resolved to a host shell
+// (AgentDef.DeepShellBackend: LocalShellBackend, directly, through a same-file
+// variable, as the default of a CompositeBackend, or a same-file subclass that
+// does not override execute) and whose interrupt_on, read as a literal dict in
+// the call, is missing, empty, has no "execute" entry, or sets it to False
+// (AgentDef.DeepExecuteGate). Every case discovery could not read is false:
+// "gated" and "unjudged" never fire. Not judged: a HumanInTheLoopMiddleware or
+// any other value in middleware=, a harness profile or excluded_tools in the
+// file, an interrupt_on that is not a literal dict, a subagent dict that sets
+// its own interrupt_on, and a backend built by a factory or in another module.
+func PredAgentDeepAgentShellExecuteUngated(a models.AgentDef) bool {
+	if a.Class != "DeepAgent" || a.DeepShellBackend == "" {
+		return false
+	}
+	switch a.DeepExecuteGate {
+	case "absent", "empty", "other_tools", "execute_false":
+		return true
+	}
+	return false
+}
+
 // PredRepoLangGraphPlatformConfigPresent reports whether the repo ships a
 // langgraph.json (any depth). A LangGraph Platform deployment injects its own
 // checkpointer, so a compile() with no checkpointer= is intended there. Dual
@@ -2065,6 +2270,336 @@ func PredAgentServerReachable(a models.AgentDef, inv models.RepoInventory) bool 
 func PredRepoLangGraphPlatformConfigPresent(inv models.RepoInventory) bool {
 	for _, p := range inv.Manifest.JSONFiles {
 		if path.Base(strings.ReplaceAll(p, "\\", "/")) == "langgraph.json" {
+			return true
+		}
+	}
+	return false
+}
+
+// ─── MCP code predicates (MCP-204 to MCP-210) ─────────────────────────────────
+
+type mcpCodePredicate struct {
+	set  *bool
+	kind models.MCPCodeKind
+}
+
+// mcpCodePredicates lists the repo predicates that read MCPCodeFacts, paired with their kind.
+func mcpCodePredicates(e MatchExpr) []mcpCodePredicate {
+	return []mcpCodePredicate{
+		{e.RepoMCPPrefixContainmentUnsafe, models.MCPCodePrefixContainment},
+		{e.RepoMCPStdioClientNonliteralCommand, models.MCPCodeStdioCommand},
+		{e.RepoMCPServerBearerWithoutAudience, models.MCPCodeBearerNoAudience},
+		{e.RepoMCPClientOpensServerURL, models.MCPCodeClientOpensURL},
+		{e.RepoMCPServerSharesTransport, models.MCPCodeSharedTransport},
+		{e.RepoMCPServerDNSRebindingDisabled, models.MCPCodeDNSRebindingOff},
+		{e.RepoMCPServerInstallsPackageFromInput, models.MCPCodePkgInstallSpec},
+		{e.RepoTLSVerifyOffInCertHandler, models.MCPCodeTLSVerifyOffInCertHandler},
+		{e.RepoMCPResultErrorDropped, models.MCPCodeResultErrorDropped},
+		{e.RepoMCPListenWithoutHost, models.MCPCodeListenWithoutHost},
+		{e.RepoJWTIssuerFromToken, models.MCPCodeJWTIssuerFromToken},
+		{e.RepoHTTPHostOnlyLocalGate, models.MCPCodeHostOnlyLocalGate},
+		{e.RepoAllowlistHelperSkipsMissingID, models.MCPCodeAllowlistSkipsMissingID},
+		{e.RepoOpenlitGuardFailsOpen, models.MCPCodeOpenlitGuardFailsOpen},
+	}
+}
+
+func hasMCPCode(inv models.RepoInventory, k models.MCPCodeKind) bool {
+	for _, f := range inv.MCPCode {
+		if f.Kind == k {
+			return true
+		}
+	}
+	return false
+}
+
+// ─── OpenAI handoff and approval-tool predicates (OAI-204, OAI-205) ───────────
+
+// PredAgentHandoffMissingInputFilter reports whether an OpenAI agent lists, in handoffs=, an
+// agent defined in the same file that holds a shell tool, with no input filter on the entry,
+// and no RunConfig in the scanned code sets handoff_input_filter.
+func PredAgentHandoffMissingInputFilter(a models.AgentDef, inv models.RepoInventory) bool {
+	if a.SDK != models.SDKOpenAIAgents || inv.HandoffInputFilterConfigured {
+		return false
+	}
+	for _, h := range a.HandoffInputs {
+		if h.HasInputFilter || h.Target == "" {
+			continue
+		}
+		for i := range inv.Agents {
+			t := inv.Agents[i]
+			if t.FilePath != a.FilePath || t.SDK != models.SDKOpenAIAgents {
+				continue
+			}
+			if (t.VarName == h.Target || t.Name == h.Target) && PredAgentUsesToolKind([]string{"shell_invocation"}, t, inv) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var camelBoundaryRe = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+func normalizeToolName(n string) string {
+	n = camelBoundaryRe.ReplaceAllString(strings.Trim(n, `"'`), "${1}_${2}")
+	return strings.ToLower(strings.ReplaceAll(n, "-", "_"))
+}
+
+// agentToolDefs returns the definitions of the tools in the agent's tools list. A reference
+// that resolved is used as is; one that is a single wrapper call around a name, such as
+// Tool(fn) or FunctionTool(fn), is looked up by that name among the tools discovered in the
+// agent's file.
+func agentToolDefs(a models.AgentDef, inv models.RepoInventory) []models.ToolDef {
+	var out []models.ToolDef
+	for _, ref := range a.ToolRefs {
+		if ref.Resolved != nil {
+			out = append(out, *ref.Resolved)
+			continue
+		}
+		name := ref.Name
+		if i := strings.Index(name, "("); i > 0 && strings.HasSuffix(name, ")") {
+			name = strings.TrimSpace(name[i+1 : len(name)-1])
+		}
+		for _, t := range inv.Tools {
+			if t.FilePath == a.FilePath && t.Name == name {
+				out = append(out, t)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// PredAgentToolsMatch reports whether one tool of the agent takes a parameter named in
+// expr.ParamNames and another tool has a name matching expr.OtherToolNameRegex.
+func PredAgentToolsMatch(expr AgentToolsMatchExpr, a models.AgentDef, inv models.RepoInventory) bool {
+	re, err := regexp.Compile(expr.OtherToolNameRegex)
+	if err != nil || len(expr.ParamNames) == 0 {
+		return false
+	}
+	tools := agentToolDefs(a, inv)
+	for i, t := range tools {
+		takes := false
+		for _, p := range t.ParamNames {
+			for _, want := range expr.ParamNames {
+				if strings.EqualFold(p, want) {
+					takes = true
+				}
+			}
+		}
+		if !takes {
+			continue
+		}
+		for j, other := range tools {
+			if j != i && re.MatchString(normalizeToolName(other.Name)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// PredRepoCallKwargHits returns the recorded call-site keywords that match any spec of
+// repo_call_kwarg_matches, in inventory order. A spec with no Kwarg or Value matches nothing.
+func PredRepoCallKwargHits(specs []CallKwargSpec, inv models.RepoInventory) []models.CallKwargHit {
+	var out []models.CallKwargHit
+	for _, h := range inv.CallKwargs {
+		for _, sp := range specs {
+			if callKwargSpecMatches(sp, h) {
+				out = append(out, h)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func callKwargSpecMatches(sp CallKwargSpec, h models.CallKwargHit) bool {
+	if sp.Kwarg == "" || sp.Value == "" || sp.Kwarg != h.Kwarg || sp.Value != h.Value {
+		return false
+	}
+	if len(sp.Callee) == 0 && len(sp.CalleeContains) == 0 {
+		return true
+	}
+	for _, c := range sp.Callee {
+		if c == h.Callee {
+			return true
+		}
+	}
+	lower := strings.ToLower(h.Callee)
+	for _, c := range sp.CalleeContains {
+		if c != "" && strings.Contains(lower, strings.ToLower(c)) {
+			return true
+		}
+	}
+	return false
+}
+
+// transitiveCapabilityKinds maps a capability name of transitive_capability_exceeds_direct to
+// the tool kinds PredAgentUsesToolKind judges. Only shell is defined.
+var transitiveCapabilityKinds = map[string][]string{"shell": {"shell_invocation"}}
+
+// PredAgentTransitiveCapabilityExceedsDirect reports whether the agent reaches, through its
+// resolved handoff chain, an agent that wields one of the named capabilities while the agent
+// itself does not. The walk follows Resolved handoff targets with a visited set, so a cycle or
+// a self edge ends it; an unresolved or external target is not followed. An unknown capability
+// name matches nothing.
+func PredAgentTransitiveCapabilityExceedsDirect(caps []string, a models.AgentDef, inv models.RepoInventory) bool {
+	for _, c := range caps {
+		kinds, ok := transitiveCapabilityKinds[c]
+		if !ok || PredAgentUsesToolKind(kinds, a, inv) {
+			continue
+		}
+		type key struct {
+			name, file string
+			line       int
+		}
+		visited := map[key]bool{{a.Name, a.FilePath, a.Line}: true}
+		queue := []*models.AgentDef{}
+		push := func(from models.AgentDef) {
+			for _, ref := range from.HandoffRefs {
+				t := ref.Resolved
+				if t == nil || visited[key{t.Name, t.FilePath, t.Line}] {
+					continue
+				}
+				visited[key{t.Name, t.FilePath, t.Line}] = true
+				queue = append(queue, t)
+			}
+		}
+		push(a)
+		for len(queue) > 0 {
+			t := queue[0]
+			queue = queue[1:]
+			if PredAgentUsesToolKind(kinds, *t, inv) {
+				return true
+			}
+			push(*t)
+		}
+	}
+	return false
+}
+
+// ─── guidance-file and trace predicates (schema 50) ───────────────────────────
+
+// guidancePhraseIn reports whether phrase occurs in sentence (both lowercase). A
+// phrase edge that is a letter or digit must sit on a word boundary.
+func guidancePhraseIn(sentence, phrase string) bool {
+	phrase = strings.ToLower(strings.TrimSpace(phrase))
+	if phrase == "" {
+		return false
+	}
+	isWord := func(b byte) bool { return b == '_' || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') }
+	for from := 0; ; {
+		i := strings.Index(sentence[from:], phrase)
+		if i < 0 {
+			return false
+		}
+		i += from
+		end := i + len(phrase)
+		ok := true
+		if isWord(phrase[0]) && i > 0 && isWord(sentence[i-1]) {
+			ok = false
+		}
+		if ok && isWord(phrase[len(phrase)-1]) && end < len(sentence) && isWord(sentence[end]) {
+			ok = false
+		}
+		if ok {
+			return true
+		}
+		from = i + 1
+	}
+}
+
+func guidanceAny(sentence string, phrases []string) bool {
+	for _, p := range phrases {
+		if guidancePhraseIn(sentence, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// FirstGuidanceTextMatch returns the file and line of the first guidance
+// sentence (in file, line order) that a group of e matches. A sentence that
+// forbids what it names (see analysis.GuidanceNegated) is skipped.
+func FirstGuidanceTextMatch(e GuidanceTextMatchExpr, pc models.ProjectConfigFacts) (string, int, bool) {
+	for _, s := range pc.GuidanceSentences {
+		if analysis.GuidanceNegated(s.Text) {
+			continue
+		}
+		for _, g := range e.Groups {
+			if !guidanceAny(s.Text, g.Terms) {
+				continue
+			}
+			if len(g.RequireContext) > 0 && !guidanceAny(s.Text, g.RequireContext) {
+				continue
+			}
+			if guidanceAny(s.Text, g.ExcludeContext) {
+				continue
+			}
+			return s.File, s.Line, true
+		}
+	}
+	return "", 0, false
+}
+
+// PredRepoGuidanceTextMatches implements repo_guidance_text_matches.
+func PredRepoGuidanceTextMatches(e GuidanceTextMatchExpr, pc models.ProjectConfigFacts) bool {
+	_, _, ok := FirstGuidanceTextMatch(e, pc)
+	return ok
+}
+
+// PredRepoJudgeModelFloatingAlias implements repo_judge_model_floating_alias: a
+// judge-style function outside a test path names a chat model by a floating alias.
+func PredRepoJudgeModelFloatingAlias(inv models.RepoInventory) bool {
+	for _, c := range inv.JudgeModelCalls {
+		if c.Floating && !c.TestOrigin {
+			return true
+		}
+	}
+	return false
+}
+
+// PredRepoOtelSpanAttrsMissing implements repo_otel_span_attrs_missing: true when
+// no non-test code writes any listed key to a span by hand. A started
+// agent-reliability-otel-labels run counts as a write of trustabl.run_id, which
+// run.mark_start stamps on the root span.
+func PredRepoOtelSpanAttrsMissing(keys []string, inv models.RepoInventory) bool {
+	for _, k := range keys {
+		for _, w := range inv.SpanAttrWrites {
+			if w.Key == k && !w.TestOrigin {
+				return false
+			}
+		}
+		if k == "trustabl.run_id" {
+			for _, s := range inv.OtelLabelsSignals {
+				if s.Kind == models.OtelLabelsRunStart && !s.TestOrigin {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// HasConsequentialTool reports whether any discovered tool body shows a shell
+// call, a code-execution call or a file write. A bare shell-invoking function
+// (not registered as an agent tool), a tool under a test path and a tool whose
+// file was not parsed are not judged.
+func HasConsequentialTool(tools []models.ToolDef, parsed []analysis.ParsedFile) bool {
+	byPath := make(map[string]analysis.ParsedFile, len(parsed))
+	for _, pf := range parsed {
+		byPath[pf.RelPath] = pf
+	}
+	for _, t := range tools {
+		if t.Kind == models.KindShellInvocation || t.Kind == models.KindUnknown || pathclass.Classify(t.FilePath) == models.OriginTest {
+			continue
+		}
+		pf, ok := byPath[t.FilePath]
+		if !ok {
+			continue
+		}
+		if PredHasShellCall(t, pf) || PredHasCodeExecCall(t, pf) || PredHasWriteCall(t, pf) {
 			return true
 		}
 	}

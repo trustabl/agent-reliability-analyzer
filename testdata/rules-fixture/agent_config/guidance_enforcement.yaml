@@ -1,0 +1,41 @@
+policy:
+  id: agent_config_guidance_enforcement
+  name: Guidance prohibition with no enforcing control
+  category: agent_config
+  description: >
+    Repo-scoped rule for a guidance file that forbids an action when the committed Claude Code
+    settings have no deny or ask rule and no PreToolUse hook for it. The pack loads for each scan
+    (the files it reads have no SDK import), so the rule's own predicate does the gating. Fires once
+    per scan, attributed to the first sentence found.
+
+rules:
+  - id: AGCFG-026
+    title: Guidance file forbids an action that no deny rule or hook enforces
+    severity: medium
+    confidence: 0.4
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_guidance_prohibition_unenforced: true
+    explanation: >
+      A sentence in CLAUDE.md or AGENTS.md forbids one of five actions (recursive delete, force
+      push, sudo, reading or editing a .env file, package publish), and no deny or ask rule in the
+      committed .claude/settings.json or settings.local.json names that action, and no such file
+      defines a PreToolUse hook. The arXiv paper "I Told You Not To: Coding Agents Break Owner Rules
+      They Can Still See" (2612.09551, submitted 6 Dec 2026) found that gpt-oss-120b "broke a rule
+      that sat about 27.4k tokens back in its input in 33% of runs, and a rule in the AGENTS file ... in 38%", and concludes that "an owner who
+      needs a guarantee has to enforce the rule outside the agent's context". A sentence in a
+      guidance file is a request to the model. A deny rule or a hook is checked by the harness.
+      Limits of this check: it reads CLAUDE.md and AGENTS.md sentences and the committed Claude Code
+      settings files. User settings, managed settings, a sandbox, a hook in another harness
+      (.codex/hooks.json) and a command allow-list that already blocks the action are not seen. The
+      five action phrases and the words that match a rule to an action are the pack's own choice.
+      The prohibition word must come before the action phrase, with a verb or an article
+      between them ("do not run git push --force"), and a Markdown table row is not read. Any
+      PreToolUse hook in a committed settings file counts as enforcement for any action, because
+      the hook's script is not read. The study measured one agent harness and open-weight models.
+    fix: >
+      Add a permissions.deny or permissions.ask rule for the action (for example Bash(git push
+      --force*) or Read(./.env)) in .claude/settings.json, or a PreToolUse hook that blocks it, and
+      keep the sentence in the guidance file as the explanation.

@@ -118,6 +118,9 @@ func toolsInFile(pf ParsedFile) []models.ToolDef {
 		}
 		tool := buildTool(fn, pf, kind)
 		tool.Config = extractDecoratorKwargs(dec, pf.Source)
+		if kind == models.KindMCPTool {
+			applyPyMCPDescription(&tool, dec, pf.Source)
+		}
 		use := ""
 		if kind == models.KindClaudeSDKTool {
 			// The handler takes one args dict; the claim is an input key.
@@ -263,6 +266,13 @@ func kindFromDecorators(decs []*sitter.Node, src []byte, toolImports map[string]
 // `claude_tool` is Claude-only but tracked so an aliased import still resolves.
 var trackedToolDecoratorNames = map[string]bool{"tool": true, "claude_tool": true}
 
+// isUncoveredToolModule reports whether mod is a framework that exports its own
+// `tool` decorator but has no Trustabl tool model yet (smolagents). A `@tool`
+// imported from it is not a Claude Agent SDK tool.
+func isUncoveredToolModule(mod string) bool {
+	return mod == "smolagents" || strings.HasPrefix(mod, "smolagents.")
+}
+
 // collectToolImports maps a file's locally-bound tool-decorator names to the SDK
 // that exported them, by inspecting `from <module> import <name> [as <alias>]`
 // statements. Only the ambiguous names in trackedToolDecoratorNames are recorded.
@@ -285,6 +295,12 @@ func collectToolImports(pf ParsedFile) map[string]models.ToolKind {
 			sdk = models.KindCrewAITool
 		case module == "claude_agent_sdk" || strings.HasPrefix(module, "claude_agent_sdk."):
 			sdk = models.KindClaudeSDKTool
+		case isUncoveredToolModule(module):
+			// A `tool` bound by a framework Trustabl does not model yet. Record
+			// it as Unknown so the bare `@tool` is not discovered at all, rather
+			// than falling through to the historical Claude default and loading
+			// Claude rules on code that never imports the Claude SDK.
+			sdk = models.KindUnknown
 		case isStrandsModule(module):
 			sdk = models.KindStrandsTool
 		default:

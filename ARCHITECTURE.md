@@ -47,7 +47,7 @@ same TS file extensions, gated on imports from `@openai/agents`,
 classes / `subAgents` edges in the same TS file extensions, gated on
 imports from `@google/adk`). MCP-proper servers authored with
 `@modelcontextprotocol/sdk` (`new McpServer(...)` + `registerTool` / `tool`)
-are discovered in TS via `ts_mcp_proper.go`. LangChain / LangGraph is discovered
+are discovered in TS via `ts_mcp_proper.go` (v1 and v2 imports). LangChain / LangGraph is discovered
 in both Python (the `@tool` decorator — import-routed to disambiguate from the
 Claude SDK's `@tool` — plus `StructuredTool` / `Tool` factories,
 `create_react_agent` / `create_agent` / `AgentExecutor`, the raw `StateGraph` /
@@ -427,7 +427,7 @@ flowchart TD
     score --> result
 ```
 
-The five scopes a rule can fire at — `tool`, `agent`, `subagent`, `skill`, `repo` —
+The six scopes a rule can fire at — `tool`, `agent`, `subagent`, `skill`, `slash_command`, `repo` —
 flow into `Registry.Run` from the same `RepoInventory`, but each detector consumes a
 different typed input:
 
@@ -465,7 +465,7 @@ remote repos). `ingestion.Recon` then walks the source tree and returns a
 Recon must stay cheap. No tree-sitter parses here.
 
 **Pre-trust harness config (category `agent_config`, `schema_version` 23).**
-The walk descends into `.gemini/`, `.vscode/`, `.cursor/` and `.codex/` (it
+The walk descends into `.gemini/`, `.vscode/`, `.cursor/`, `.codex/` and `.husky/` (it
 skips every other dot-directory), keeps any file named `.env` and
 `.codex/config.toml` in `ScanManifest.ConfigFiles`, and classifies the results as
 components: `mcp_config` (now also `.mcp.json`, `.cursor/mcp.json`,
@@ -490,6 +490,16 @@ rule. The classifiers added by MCPCFG-004 and MCPCFG-005 live in
 option, the deprecated npm GitHub package with that token, the Supabase server with neither
 `--read-only` nor `--project-ref`, or an env key containing `SERVICE_ROLE`; a command inside
 the repo is skipped) and `classifyMCPRemoteURL` (an `http` URL on a non-loopback host).
+`classifyMCPDeprecated` (MCPCFG-006, [project_config_batch1.go](internal/analysis/project_config_batch1.go))
+reduces the package a runner launches to its registry name and looks it up in
+`archivedMCPPackages`, the packages the `modelcontextprotocol/servers` README lists as archived.
+In the same file, `repo_settings_allow_unscoped_grant` (AGCFG-017) reads the parsed allow rules:
+`unscopedAllowHits` flags a `python`, `python3`, `node`, `bash`, `sh`, `curl` or `wget` Bash prefix with
+a trailing wildcard, a bare `WebFetch`, a bare or `(*)` `Edit`/`Write`, and a whole-server `mcp__` entry; a
+deny or ask rule of the same shape in the same `.claude/` folder cancels it.
+`repo_claude_settings_local_committed` (AGCFG-018) flags a `settings.local.json` component that no
+`.gitignore` from the scan root down ignores (`gitignored`: a small matcher with `*`, `**`, `?`, anchors,
+directory patterns, `!` and last-match-wins; global excludes are not read).
 Server `env` maps and docker `-e` arguments are read by key name; the value of
 `GITHUB_READ_ONLY` and `GITHUB_TOOLSETS` is reduced to a state at once and never stored.
 `repo_settings_preapprove_user_content_fetch` (AGCFG-011) reads the already-parsed
@@ -498,10 +508,55 @@ matches each WebFetch allow entry against a fixed host list using the documented
 `domain:` rules (`webFetchCovers`), and a deny or ask rule in the same `.claude/`
 folder cancels it.
 `repo_settings_allow_exec_capable_prefix` (AGCFG-012) reads the same parsed rules:
-`execCapableAllowHits` flags a `Bash` allow entry that is a bare `git`, `xargs` or `npx`
-command with a trailing `:*` or ` *` (`execPrefixWord`); a narrower prefix and an exact
+`execCapableAllowHits` flags a `Bash` allow entry that is a bare `git`, `xargs`, `npx`,
+`env`, `sed` or `awk` command with a trailing `:*` or ` *` (`execPrefixWord`); a narrower prefix and an exact
 command are silent, and a bare `Bash`, `Bash(*)` or same-prefix deny or ask rule in the
 same `.claude/` folder cancels it (`coversExecPrefix`).
+`repo_settings_allow_all_bash` (AGCFG-016) reads the parsed `permissions` of each
+`.claude/settings.json` and `settings.local.json` at any depth: `allowAllBashHits` flags an
+allow entry whose Raw text is `Bash` or `Bash(*)`, the two forms the permissions page documents
+as matching all Bash commands (`Bash()`, `Bash(:*)` and `Bash( *)` are not judged). A bare
+`Bash` or `Bash(*)` deny or ask rule in a settings file in the same `.claude/` folder cancels
+the hit; a narrower rule does not. Files in test-fixture folders are judged. AGCFG-012 keeps
+the git, xargs and npx prefix entries, so no entry fires both. Hits land in
+`ProjectConfigFacts.AllowAllBash`.
+
+`repo_script_runs_agent_cli_with_bypass_flag` (AGCFG-015) reads three surfaces through
+`scriptAgentBypassHits`: the `preinstall`, `install`, `postinstall` and `prepare` entries of
+each `package.json` in `ScanManifest.JSONFiles`; each line of the files in the new
+`ScanManifest.HuskyFiles` (files directly inside a `.husky/` directory at any depth, not the
+generated `.husky/_`); and process-spawn calls (`spawn`, `spawnSync`, `exec`, `execSync`,
+`execFile`, `execFileSync`, `Bun.spawn`, `Bun.spawnSync`) in the manifest's JS and TS files
+outside `pathclass` test paths. A shell string is split with the CI parser's segment regexp and
+`shellFields`; the command word must start a segment (after env assignments, `env`, `exec`,
+`time`, `sudo` or `npx`/`bunx`/`dlx` with a known package). A spawn call matches only when the
+binary and the flag are string literals in the same call (a command string, an args array after
+a literal binary, or a `Bun.spawn` command array). The binaries and flags are fixed in
+`agentBypassFlag`: claude, gemini, codex, aider and the exact form `q chat` with
+`--trust-all-tools`. Named scripts, Makefiles, shell scripts and workflow run steps are not
+read (CI-004 reads workflow steps on untrusted triggers only). The Reason names the surface, the
+binary and the flag; no other script text is kept. Hits land in
+`ProjectConfigFacts.ScriptAgentBypass`.
+
+**Agent server exposure (category `agent_server`, `schema_version` 43).** The walk records
+`application*.properties` in `ScanManifest.PropertiesFiles` and Dockerfiles, Makefiles and `*.sh` in
+`ScanManifest.ServerScriptFiles`; compose and Spring YAML files are read from `YAMLFiles`.
+`anyOriginServerHits` (`repo_agent_server_allows_any_origin`, AGSRV-001) reads the
+`adk.web.cors.origins` key (properties and YAML), a `get_fast_api_app(...)` call's `allow_origins`
+list in a Python file that imports `google.adk`, an `AdkApiServer(...)` call's `allowOrigins` in a
+TS/JS file that imports `@google/adk-devtools` (both outside `pathclass` test paths, and only where the call starts in code: `codeMask` skips
+comments, docstrings and string literals; `#` comment lines of script files are skipped too), and an
+`--allow_origins` option of `adk web` / `adk api_server` on a command line in a script file, compose
+`command` / `entrypoint` or package.json script; only a `*` entry counts. `agentServerNoKeyHits`
+(`repo_agent_server_exposed_without_key`, AGSRV-002) reads compose services and `docker run` lines
+whose image is `ghcr.io/openhands/agent-server` (or the default inside `${VAR:-default}`) and all
+three hold: a port is published without a loopback host address; `--host` in the compose
+`entrypoint` / `command` (or after the image in a `docker run` line) is a non-loopback IP literal
+(`hostFlagNonLoopback`; a name or `${VAR}` is not judged); and no `OH_SESSION_API_KEYS_*` /
+`SESSION_API_KEY` key name is set (`env_file` makes the service unjudged). The server binds loopback
+when it is given no `--host` and no key, so a published port alone does not fire. Hits are static-text `ConfigHit`s in
+`ProjectConfigFacts.AnyOriginServer` and `.AgentServerNoKey`. Code: `internal/analysis/agent_server_exposure.go`.
+
 `repo_settings_env_redirects_model_endpoint` (AGCFG-014) reads the `env` object of each
 parsed `.claude/settings.json` and `settings.local.json`: `modelEndpointOverrideHits`
 takes the `ANTHROPIC_BASE_URL` string and passes it to `modelEndpointClass`, which parses
@@ -511,6 +566,38 @@ scheme). Only `other` yields a hit. The URL, host, userinfo and query are not ke
 hit's Reason names the key. The files AGCFG-006 reads (`.gemini/.env`, root `.env`,
 `config.toml`) are not read, so the two rules never judge one file and key. Hits land in
 `ProjectConfigFacts.ModelEndpointOverride`.
+
+`repo_guidance_text_matches` (AGCFG-022) and `repo_guidance_directs_unverified_install` (AGCFG-023) read the
+same guidance files as text. `DiscoverProjectConfig` splits AGENTS.md, CLAUDE.md, GEMINI.md, `cursor_rule`,
+`windsurf_rule` and `copilot_instruction` components into sentences (`analysis/guidance_text.go`: a sentence ends
+at a line break or at `.`, `!` or `?` followed by white space, so a dot in a URL does not end it) and keeps them
+in `ProjectConfigFacts.GuidanceSentences`, which is not serialized. The first predicate matches fixed phrase
+groups (`terms`, `require_context`, `exclude_context`) and skips a sentence that forbids what it names. The
+second runs in the scanner once dependency manifests are parsed: `GuidanceInstallHits` compares install
+commands (pip, uv, poetry, pdm, npm, pnpm, yarn, bun) with the declared PyPI and npm names and checks index
+hosts; hits land in `ProjectConfigFacts.GuidanceInstall`.
+
+`agent_consequential_tool_ungated` (OAI-212, ADK-204, LC-206, PYD-204) reads two per-tool facts that
+`rules.AttachToolEffects` ([tool_effects.go](internal/rules/tool_effects.go)) stamps in place on `RepoInventory.Tools`
+after discovery, so the agents' resolved tool pointers see them: `ToolDef.Effects` (`named` from the tool name,
+`shell`, `code_exec`, `file_write` from the existing body tests) and `ToolDef.BodyGates` (`interrupt` and
+`request_confirmation` calls, a raise of `ApprovalRequired`, and an attribute assignment on the tool variable). Neither is
+serialized. The predicate passes when a resolved tool has a listed effect and no gate: a decorator kwarg
+(`ToolDef.Config`), a body gate, an agent kwarg or a name in an agent kwarg's text, all listed in the rule. An agent with
+`Opaque` set is not judged. `repo_agent_code_approves_prs` (CI-006) reads `ProjectConfigFacts.AgentPRSelfApproval`
+(`analysis/agent_pr_approval.go`: shell segments in fenced code blocks of SKILL.md and slash command files, bundled skill
+scripts, Claude Code hook commands and `.sh` files under `.claude/`). `repo_codeowners_gap` (CI-007) reads
+`CIWorkflowFacts.CodeownersGap` (`analysis/codeowners.go`: CODEOWNERS from `.github/`, the root or `docs/`, parsed with the
+last-match rule, against `CIWorkflowFacts.AgentWorkflowFiles` and the agent-config files in the manifest).
+
+`repo_judge_model_floating_alias`, `repo_otel_span_attrs_missing` and `repo_has_consequential_tool`
+(OBS-015, OBS-016) read three inventory facts computed in the scanner from all parsed Python and TypeScript
+files: `SpanAttrWrites` (`analysis.DiscoverSpanAttrWrites`: `set_attribute`, `set_attributes`, `setAttribute`
+and `setAttributes` calls under a key in `analysis.SpanAttrKeys`, which the loader also uses to reject an
+unknown name), `JudgeModelCalls` (`DiscoverJudgeModelCalls`: a literal model name inside a function named as a
+judge, guardrail, monitor, moderator, grader or critic; floating means a `-latest` suffix) and
+`HasConsequentialTool` (`rules.HasConsequentialTool`: a tool body with a shell, code-execution or write call).
+These facts are kept apart from `OtelLabelsSignals` so existing label rules and their gating do not change.
 
 `repo_guidance_file_has_hidden_text` (AGCFG-013) runs the AGCFG-009 character test
 (`hiddenTextHits`) over the guidance files AGCFG-009 and AGCFG-010 do not read: CLAUDE.md
@@ -525,7 +612,10 @@ Settings files are parsed as JSONC (comments and trailing commas stripped), Code
 as TOML. **Env files are read for key names only**: a value is never stored,
 logged or placed in a finding. Root `.env` uses a narrow key set
 (`GEMINI_SANDBOX*`, `*_PROXY_COMMAND`); `.gemini/.env` and `.codex/config.toml`
-also check `*_BASE_URL`, `NODE_OPTIONS` and `LD_PRELOAD`. Unlike other repo-scope
+also check `NODE_OPTIONS` and `LD_PRELOAD`, and `.gemini/.env` also checks the two endpoint
+variables Gemini CLI reads (`GOOGLE_GEMINI_BASE_URL`, `GOOGLE_VERTEX_BASE_URL`, named in
+`geminiEndpointKeys`). No other `*_BASE_URL` key is judged: Codex ignores them in a project
+file and Gemini CLI does not read them. Unlike other repo-scope
 rules, an `agent_config` finding is attributed to the first path-sorted hit's
 file and line (`configHitLocation` in `rule_detector.go`), so `pathclass` can tag
 a vendored fixture as test-origin. The pack loads unconditionally and the
@@ -608,6 +698,57 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `args["claim"]` / `args.get("claim")` reads the way `pythonClaimUse`
   classifies a `claim` parameter; a whole-`args` read counts as a claim read.
   `tool_claim_use` treats `claim` in `InputKeys` as declared.
+- **Taint flows** (`analysis/taint.go`, `taint_py.go`, `taint_ts.go`, `taint_sinks.go`, schema 51) —
+  `AttachTaintFlows` runs in the scanner after tool order is fixed and before `ResolveEdges`. For each tool it
+  resolves the function (Python: `FindFunctionNode`; TypeScript: the handler function, arrow function or method
+  reached from the tool's call node, through an inline argument, an object key such as `execute`, or a same-file
+  name) and walks the body in source order with a set of tainted names. The sole source is a tool parameter
+  (a Claude Agent SDK handler's declared input keys when it reads one `args` dict); parameters annotated `int`,
+  `float`, `bool`, `Literal` or an `Enum`, and Zod `number`, `boolean` or `enum` schema keys, are not sources.
+  Propagation: assignment, tuple unpack, augmented assignment, f-strings and template literals, `+`, `%`,
+  `format`, `join`, a fixed wrapper list, and dict, list and tuple literals (a literal's element reads are not
+  followed); branches union, loops are walked twice up to three levels deep. A cast, a result-returning
+  sanitizer, a `.resolve()` / `realpath` / schema `.parse` call on the name, and an `if` test that raises or
+  returns end a flow. Sink tables live in `taint_sinks.go`; `IsPyShellCallee`, `IsPyCodeExecCallee`,
+  `TSShellCallees` and `TSWriteCallees` are shared with `has_shell_call`, `has_code_exec_call` and the TS handler
+  facts. Flows land in `ToolDef.TaintFlows`; the predicate `tool_source_reaches_sink` reads them and the rule
+  detector places the finding on the sink line. Not followed: another function, class state, module globals,
+  closures over outer variables, container element reads, attribute mutation.
+- **Taint sources of static batch 7** (`analysis/taint.go`, `taint_repo.go`, schema 53) — the pass has four modes
+  (`taintMode`), each with its own source and sink pairs (`taintMode.allowed`); the tool mode keeps every batch 6 flow
+  and adds `secret_env` to `return_value` (a `return` statement, or the expression body of a TypeScript arrow
+  function) and `param` to `memory_write`. `secret_env` is an `os.environ[...]`, `os.environ.get`, `os.getenv` or
+  `process.env` read by a literal name that passes `IsSecretEnvName` (`secrets.go`); a slice of the value ends the flow.
+  `DiscoverRepoFlows` walks every function of Python files outside test paths that pass a text prefilter and records
+  `RepoInventory.RepoFlows`: `llm_output` (a fixed list of chat-model calls) to `shell` or `code_exec`, and
+  `handler_param` to the `resume` keyword of `ClaudeAgentOptions`. `SkillScriptPrintsSecret` runs the pass over a Python
+  skill script (module-level assignments visible inside functions) and stamps `BundledFile.PrintsSecret`. Predicates:
+  `tool_flow_reaches_sink`, `repo_source_reaches_sink`, `skill_bundled_script_prints_secret`.
+- **Static batch 11 facts (schema 57).** `analysis/static_batch11.go` adds three `MCPCodeFact` kinds, run from `DiscoverMCPCode` on each Python and TypeScript file with no MCP import gate.
+  `host_only_local_gate` (`repo_http_host_only_local_gate`): a function that reads the request Host and tests it against the loopback names, in a Starlette, FastAPI or Express file with no
+  peer-address read anywhere in it. `allowlist_skips_missing_id` (`repo_allowlist_helper_skips_missing_id`): an assert, check or is-allowed helper that returns on a missing identifier and later
+  tests it for membership. `openlit_guard_fails_open` (`repo_openlit_guard_fails_open`): an `openlit.init` call with a redact or warn guard and the fail-open flag unset or True. The kind list keeps its
+  MCP name; the third kind is not MCP-specific.
+- **Static batch 14 facts (schema 60).** `analysis/static_batch14.go` adds two `MCPCodeFact` kinds for TypeScript and JavaScript, `listen_without_host` (a `.listen(port[, callback])` call in a file that imports an `@modelcontextprotocol/` package, names an SSE or Streamable HTTP server transport and names no authentication) and `jwt_issuer_from_token` (a `jwtVerify` call whose `issuer` option reads the `iss` of a decoded, unverified token). `analysis/static_batch14_config.go` fills `ProjectConfigFacts.SandboxCredentialReopen` and `HTTPHookOutsideSandboxAllowlist` from the committed Claude Code settings files, and `AIOSandboxPublished` from compose services and `docker run` lines.
+- **Static batch 13 fact (schema 59).** `analysis/static_batch13.go` fills `ProjectConfigFacts.OutsideProjectFileAllow` from the parsed `permissions.allow` rules (the same `ClaudeSettings` fact AGCFG-017 reads): a Read or Edit rule whose path starts with `//`, is `~` or starts with `~/`, minus an entry a deny or ask rule of the same tool and path in the same `.claude/` folder cancels. The predicate `repo_settings_allow_outside_project_path` (AGCFG-027) reads it.
+- **Static batch 12 facts (schema 58).** `analysis/static_batch12.go` adds two `MCPCodeFact` kinds, `tls_verify_off_in_cert_handler` (an except clause that names a certificate failure and turns verification off, read from
+  the syntax tree outside strings and comments) and `result_error_dropped` (a function that returns the content of a `CallToolResult` and never names `isError`); `analysis/static_batch12_config.go` fills
+  `ProjectConfigFacts.ClientEndpointOverride` (repo-root `opencode.json`/`opencode.jsonc`, host reduced to a class) and `GuidanceUnenforced` (CLAUDE.md and AGENTS.md sentences against the committed Claude Code
+  deny, ask and PreToolUse facts); `analysis/static_batch12_skills.go` sets `SkillDef.CharsetHazard` and `BundledFile.CharsetHazard`. `rules/predicates_batch12.go` holds the tool-scope
+  `tool_update_omission_unstated` and the skill-scope `skill_file_charset_hazard`.
+- **Static batch 9 facts (schema 54).** `skill_download_exec_unverified` reads `SkillDef.BodyDownloadExecUnverified` and
+  `BundledFile.DownloadExecUnverified` (`analysis/skills_content.go`): statements are split at `&&`, `||`, `;` and pipes, a download
+  statement records the file name it writes, a later statement that installs or runs that name sets the fact, and a hash or signature
+  word in any statement between the two clears the pending names. `tool_param_reaches_reflect_call` reads `reflect_call` flows from the
+  taint pass: `getattr` with a second argument, `operator.methodcaller` with a first argument, and a subscript of `globals()`, `locals()`,
+  `vars(x)` or `sys.modules` give the parameter's origins a `sel` mark (a callable the parameter selected); a call whose callee carries the
+  mark, and `import_module` or `__import__` of a parameter, are recorded as `reflect_call`. `record` drops a `sel` origin for each other sink
+  class, and an origin built by joining the parameter with other text is not recorded, so the batch 6 and 7 flows are unchanged.
+  `reflect_call` is not a value of `tool_source_reaches_sink`, because a build below 54 rejects an unknown value there.
+- **Static batch 10 facts (schema 55).** `repo_mcp_config_env_loads_code` reads `ProjectConfigFacts.CodeLoadingMCPEnv` from the env map of each
+  server entry in a JSON MCP config (`analysis/mcp_env_code.go`, called from `mcpHits`; the Codex TOML path drops it).  `tool_credential_header_follows_redirects` runs `ToolCredHeaderFollowsRedirectsPy` over the tool's function node (Python) or reads the
+  `cred_header_redirect` handler fact set in `tsHandlerFacts` (fetch); httpx counts as following redirects when `follow_redirects=True` is set.
+  `ingestion.shouldSkipDir` no longer skips `.amazonq`.
 - **TypeScript OpenAI tool claims** (`ts_claim_use.go`, schema 35) —
   `extractTSOpenAITool` calls `stampTSOpenAIClaim`, which stamps `claim_use`
   when the zod `parameters` declare `claim` and `execute` is an inline function
@@ -636,7 +777,7 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   Python and TS/JS files emitting a typed `ObservabilitySignal` per
   observability fact found: the vendor (`otel`, `langfuse`, `logfire`,
   `openinference`, `openllmetry`, `braintrust`, `weave`, `agentops`, `mlflow`,
-  `datadog_llmobs`, `langsmith`, `opik`, `native`) and a `Kind` grading the
+  `datadog_llmobs`, `langsmith`, `opik`, `langwatch`, `native`) and a `Kind` grading the
   evidence — `import` (module imported), `init` (provider set or vendor client
   constructed), `exporter` (span exporter, normalized to its sink: `console`,
   `otlp`, `jaeger`, `zipkin`, `memory`), `content_capture` (a switch sending
@@ -693,6 +834,42 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   kwarg as set. Vercel AI has no process-wide switch (`experimental_telemetry`
   is per call), so VAI-101 is unaffected. `opik` is a vendor on both the Python
   and TS sides (and a recon dep needle).
+
+  Two more shapes credit LangChain's `callbacks`. `langwatch.setup(instrumentors=
+  [LangChainInstrumentor()])` adds a second init signal,
+  `langwatch.setup.langchaininstrumentor`, which `globalInstrumentors` maps to
+  LangChain (LangWatch calls `.instrument()` on each instrumentor it is given; a
+  list passed by name is not read). And `analysis.ApplyRunCallInstrumentation`
+  (`run_call_instrumentation.go`, called in `scanner.go` right after
+  `DiscoverAgentRunCalls`) credits a LangChain agent whose run call passes
+  callbacks at run time — `agent.invoke(..., config={"callbacks": [...]})` or
+  `config=RunnableConfig(callbacks=[...])`, the wiring LangWatch, Langfuse and
+  LangSmith document. The run call is matched to its agent as
+  `agent_server_reachable` does (SDK, variable name, defining file); a config
+  passed by name, an empty list and `None` are not evidence, and an agent
+  already credited by a process-wide call keeps that credit. `Call` reads
+  `<callee> config callbacks`, e.g. `agent.invoke config callbacks`.
+
+  **LangWatch** is a vendor on both sides and a recon dep needle. In Python,
+  `langwatch.setup()` and `@langwatch.trace()` / `@langwatch.span()` (call,
+  bare-decorator and context-manager forms) are init signals: the decorators
+  call the SDK's `ensure_setup()`, which builds a client from
+  `LANGWATCH_API_KEY` when `setup()` was never called. Those names are generic,
+  so they count only when they resolve through the file's `langwatch` import
+  bindings (`import langwatch as lw`, `from langwatch import trace as t`),
+  collected by `pyImportAliases` (`py_import_aliases.go`, shared with the
+  otel-labels pass). In TS, `setupObservability` (`langwatch/observability/node`)
+  and `LangWatchTraceExporter` are init; `getLangWatchTracer` is not. TS init
+  matching follows a renamed import for every vendor (`import { NodeSDK as SDK }`
+  then `new SDK()`), and `trace.setGlobalTracerProvider` counts as an OTel init,
+  the twin of Python's `set_tracer_provider`. A provider used directly and never
+  registered is still not recognized. Both LangWatch SDKs emit OpenTelemetry
+  spans (Python builds an SDK `TracerProvider` with an HTTP OTLP exporter; TS
+  starts a `NodeSDK`). Its dep needle matches only the whole package name
+  (`obsDepWholeNames`): LangWatch's agent-testing library, `langwatch-scenario`
+  (PyPI) and `@langwatch/scenario` (npm), is not its tracing SDK, so a repo
+  declaring only that library gets neither `OBS-005` nor Forge's LangWatch
+  setup.
 
   The **declared** half of the picture comes from recon, not this pass:
   `detectObsDeps` (`internal/ingestion/normalizer.go`) needle-scans the root
@@ -781,6 +958,24 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   an empty location. Hand-written `trustabl.*` keys credit the `OBS-006..008`
   ladder but are not read by these four.
 
+  Three more back `OBS-013..014`, for the reasoning labels
+  (`internal/analysis/otel_labels_reasoning.go`).
+  `repo_otel_labels_reasoning_unhashed` reads a hand-written `trustabl.cot.*`
+  key, known to the library or not, whose value could be the reasoning itself
+  (`ValueUnhashed`: a runtime value that is not visibly a hash). It does not
+  credit a hand-written key the way the ladder does, because it asks what the
+  key was given, not whether it exists. `repo_otel_labels_reasoning_labelled`
+  reads a `reasoning` signal (`mark_reasoning` / `markReasoning`) or any
+  hand-written `trustabl.cot.*` key. `repo_model_reasoning_enabled` reads a
+  `reasoning_config` signal, a model option such as `thinking` or
+  `reasoning_effort`, recorded only in a repo that already carries labels so a
+  repo without them keeps its report as it was. All three drop test-file signals,
+  and findings carry the file and line. The vendored
+  `testdata/forge/otel/otel-spec-keys.json` and `otelLabelsKeys` stay at profile
+  1.0.0 until the library release that has `mark_reasoning`, because forge's
+  recipe must not name a call the published package lacks; the `trustabl.cot.`
+  prefix check does not need that table.
+
 - **DiscoverSubagents** (`subagents.go`) — **hybrid** discovery in two passes.
   Pass 1 reads every `.claude/agents/*.md` component (matched at any path depth
   — monorepos that nest agent projects under `agent/.claude/agents/` or
@@ -808,7 +1003,11 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   plugin `skills/`, nested monorepo skills). Captures `name`, `description`,
   `allowed-tools` / `disallowed-tools` (parsed into `ToolGrants`),
   `argument-hint`, `disable-model-invocation`, and the invocation/fork
-  frontmatter; plus **body facts** from the markdown (dynamic-context exec
+  frontmatter (the boolean fields and `argument-hint` use tolerant decoders in
+  `lenient_bool.go` / `lenient_hint.go`: yes/no/on/off/1/0 and true/false in any
+  case, quoted or not, and a string or list hint, so a spelling Claude Code
+  accepts never drops the skill; an unrecognised `user-invocable` stays nil);
+  plus **body facts** from the markdown (dynamic-context exec
   commands, external URLs, prompt-injection markers — including hidden-Unicode:
   zero-width characters, the Tags block U+E0000–E007F, and bidi overrides) and a
   **bundled-file inventory** (script/markdown/binary/resource by extension).
@@ -816,13 +1015,21 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   stamped onto the `BundledFile`: scripts for network egress and credential
   reads, and any file for a committed secret literal (an AWS/GitHub/Slack/Google
   token or a private-key header) — the payload-in-aux-file surface that scanning
-  `SKILL.md` alone misses. No frontmatter or no `name` → skipped.
-  CSKILL-080/081 (claimed crypto operations / sensitive-data handling) use
-  `skill_text_matches`, not the raw-substring `skill_*_has_text` family — a
-  sentence-scoped, word-boundary predicate added to fix confirmed false
-  positives a bare substring match produces (a term inside an unrelated word,
-  or a data class merely being *named* rather than actually handled).
-  CSKILL-082..087 still use the raw-substring predicates unmodified. See
+  `SKILL.md` alone misses. `analysis/skills_content.go` adds four more facts, all skipped
+  for files under a `pathclass` test path: for scripts (comments removed first),
+  `DecodesAndExecutes` (`base64 -d` piped to a shell or interpreter, or `eval`/`exec` over a
+  decoder call; CSKILL-088), `DestructiveCommand` (recursive `rm` on exactly `/`, `~` or
+  `$HOME`, `mkfs`, `dd`/`shred` to a block device, the fork-bomb form;
+  CSKILL-089) and `UnpinnedInstall` (CSKILL-091); for any file, `Opaque`, from the extension
+  or the first 512 bytes (archive, native binary, WebAssembly, bytecode; zip-based document
+  containers skipped; CSKILL-090). `SkillDef.BodyUnpinnedInstall` applies the install check
+  to the fenced shell blocks of the `SKILL.md` body; the check reuses `npmSpecPinned`,
+  `pySpecPinned` and `classifyMCPPin` from MCPCFG-003. No frontmatter or no `name` → skipped.
+  CSKILL-080/081/084/085/086 use `skill_text_matches`, not the raw-substring
+  `skill_*_has_text` family: a sentence-scoped, word-boundary predicate added to fix
+  confirmed false positives a bare substring match produces (a term inside an unrelated
+  word, or a data class merely being *named* rather than actually handled). CSKILL-082,
+  083 and 087 still use the raw-substring predicates unmodified. See
   `PredSkillTextMatches` in `internal/rules/predicates.go`.
 - **DiscoverDependencies** (`deps.go`) — walks the repo (skipping vendored /
   installed trees: `node_modules`, `vendor`, `.venv`, `target`, …) for the
@@ -861,6 +1068,19 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   snapshot version is folded into `ScanID` **only** when `--vuln-scan` is on,
   leaving default scans byte-identical. Coverage is honest about its bound: a
   declared range (no lockfile to pin it) is skipped, not guessed.
+- **Slash command rules (CCMD-*)** — `slash_command` scope. `Registry.Run`
+  visits each `SlashCommandDef` in `RepoInventory.SlashCommands` with the
+  `SlashCommandDetector`s attached through `Registry.WithSlashCommand`;
+  `applies_to` is `claude_slash_command`. The three predicates
+  (`slash_command_allows_unrestricted_shell`, `slash_command_model_invocable`,
+  `slash_command_allows_unrestricted_tool`) share `grantsUnrestrictedShell` /
+  `grantsUnrestrictedTool` with the skill predicates, so a command file and a
+  `SKILL.md` read one grant rule. Findings carry `scope: slash_command`, the
+  command's file and frontmatter line, and the command name as `ToolName`. A
+  command under a test path is tagged test-origin by `internal/pathclass` like
+  any finding. Command findings are NOT a scored surface: `analysis.Score`
+  ignores the scope, so command findings change no score (scoring is a
+  follow-up).
 - **DiscoverSlashCommands** (`slash_commands.go`) — emits one
   `SlashCommandDef` per `ComponentSlashCommand` component. Recon tags those
   at two path shapes: the canonical `.claude/commands/*.md` (any depth) AND
@@ -872,7 +1092,8 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   swept up. The command name is the file basename without extension (Claude
   Code derives the command from the path, not frontmatter). Frontmatter
   (`description`, `allowed-tools`, `model`, `argument-hint`,
-  `disable-model-invocation`) is parsed when present; a command **without**
+  `disable-model-invocation`) is parsed when present, with the same tolerant
+  boolean and `argument-hint` decoders as skills; a command **without**
   frontmatter is still emitted (its body is the prompt — only name + location
   populated).
 - **DiscoverPlugins** (`plugins.go`) — JSON-parses `.claude-plugin/plugin.json`
@@ -981,15 +1202,16 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   arbitrary identifier: it must be a compiled-graph variable
   (`app = builder.compile(...)`, from `discoverLangGraphGraphsInFile`'s compile
   map), the direct chain `builder.compile(...).invoke(...)`, or the variable of a
-  prebuilt `create_react_agent` / `create_agent`. `AgentVarName` is the builder
-  variable. A module-level graph imported into another file (`from graph import
+  prebuilt `create_react_agent` / `create_agent` or an `AgentExecutor`.
+  `AgentVarName` is the builder variable. A module-level graph imported into another file (`from graph import
   app`) is recorded with `AgentFilePath` (in-memory) set to the defining file.
   `AgentDef.CheckpointerClass` (in-memory) carries the `checkpointer=` class of
   `compile()` / the prebuilt helpers, resolved through its langgraph import;
   unresolved names, local classes and conflicting bindings leave it empty.
   `agent_checkpointer_in_memory` (`MemorySaver` / `InMemorySaver`) and
   `agent_server_reachable` (a correlated run call with a `ServerReachable`
-  stamp; test paths ignored) back LC-116. Run calls are not in the JSON report.
+  stamp; test paths ignored) back LC-116; `ApplyRunCallInstrumentation` reads
+  their `config` kwarg. Run calls are not in the JSON report.
 - **DiscoverLangGraphNodes** (`langgraph_nodes.go`) — a function registered via
   `<builder>.add_node("name", func)` / `add_node(func)` is not a `@tool` but runs
   on every graph visit. Same-file, undecorated, top-level functions are emitted
@@ -1037,7 +1259,15 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   keys, handler body facts via shared `tsHandlerFacts` (`shells_out`,
   `http_call`, `dynamic_url`, `url_scheme_unpinned`, `http_no_timeout`, `writes_fs`, `code_exec`,
   `throws`, `try_catch`), and extras flattened into `Config`. Sets
-  `VarName` from the enclosing `const x = tool(...)` binding.
+  `VarName` from the enclosing `const x = tool(...)` binding. The HTTP facts come from
+  `tsHandlerFacts` for the literal callees (`fetch`, `axios.get`, `got`, `undici.request`, ...) and,
+  in `ts_http_clients.go`, for a library imported under another name (`node-fetch`, `cross-fetch`,
+  `undici` named imports, `require`), further verbs (`axios.head`, `got.put`, `ky.*`, `superagent.*`)
+  and a call on a client created in the same file by `axios.create` / `got.extend` / `ky.create` /
+  `ky.extend` (variable, module constant, class field, `this.x = ...`). The timeout is read from the
+  create config, `.defaults.timeout`, the call and (superagent) the `.timeout()` chain; ky's default
+  10 s timeout counts; a base URL clears a `/path` template and a same-file string constant clears a
+  name or member URL. Instances from another file are not resolved.
 - **DiscoverTSAgents** (`ts_agents.go`) — TS Claude SDK agent shapes:
   one `AgentDef` per `query({...})` call (`Class="QueryMainAgent"`), each
   property under `options.agents` (`Class="AgentDefinition"`), and each
@@ -1051,15 +1281,74 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `McpSdkServerConfigWithInstance`. This is the Claude *client-side* server
   config (emits `MCPServerDef`), NOT MCP-proper server authoring.
 - **DiscoverTSMCPProper** (`ts_mcp_proper.go`) — MCP *server authoring* with
-  `@modelcontextprotocol/sdk`: tracks variables bound to `new McpServer(...)` /
-  `new Server(...)` (import-gated to `.../server/{mcp,index}.js`), then emits a
+  `@modelcontextprotocol/sdk` (v1) or `@modelcontextprotocol/server` (v2): tracks variables bound to
+  `new McpServer(...)` / `new Server(...)` and parameters typed `McpServer` / `Server` (import-gated to
+  `.../server/{mcp,index}.js` and the v2 package root), then emits a
   `ToolDef{Kind: mcp_tool, Language: typescript}` per `registerTool(name,
   config, handler)` and legacy `tool(...)` call on a tracked server var.
   Reuses `tsZodParamNames` (from `inputSchema`) and `tsHandlerFacts` (handler
   body facts). Receiver-aware so a non-server `.tool(...)` is not
   mis-attributed. Emitting `KindMCPTool` routes through the existing
-  `SDKMCP` → `mcp` pack plumbing. Low-level `Server` + `setRequestHandler`
-  tools are not extracted (gap).
+  `SDKMCP` → `mcp` pack plumbing. Name, config, description and schema are read through
+  same-file `const`s (`tsModuleConsts` / `resolveTSConst`) and string, substitution-free template and
+  `+`-chained literals (`tsMCPLiteralText`). A description that is present but computed sets the
+  `description_computed` fact (`has_docstring` true, `description_length_lt` false). Not extracted
+  (gaps): registrations built in loops from data and non-SDK wrappers such as `addTool`.
+  Low-level `Server` tools (`ts_mcp_lowlevel.go`, called from the same per-file pass): a
+  `setRequestHandler` for tools/list (`ListToolsRequestSchema` or `'tools/list'`) on a receiver
+  bound by `new Server(...)` (`const s`, `this.server`, typed parameter, or `.server` of an
+  `McpServer`) yields a `ToolDef` per object in the returned `tools` array (handler-local
+  constants first, then file constants). The tools/call handler is searched for the name
+  dispatch (`switch`, `if (name === "x") ... else if`, or `handlers[name]` on an object literal);
+  the matching branch plus, one hop, the same-file `this.method` / function it calls feed
+  `tsHandlerFacts`, and a dispatch inside a `try` with `catch` sets `try_catch`. An unmatched
+  name gets no handler facts; a non-literal list yields no tools.
+- **DiscoverMCPCode** (`mcp_code.go`) — the facts behind MCP-204 to MCP-210, over the Python and TS/JS parsed
+  files (test paths skipped via `pathclass`; comments blanked before any credit search). Each pass reads one file
+  that imports an MCP package and records a site as an `MCPCodeFact` of one kind: `startsWith` containment with a
+  directory argument that names no separator (TS), a stdio client built with a shell and `-c` or a request-derived
+  command (Python, TS), `AuthSettings` with a `token_verifier` and no audience text (Python), an OAuth redirect handler
+  that opens its URL parameter with no check (Python, TS), a module-scope server or HTTP transport used in a handler
+  (TS, `@modelcontextprotocol/server`), `TransportSecuritySettings` with protection off and no auth name (Python), and an
+  `npm`/`pnpm` install with a built specifier (TS). `repo_mcp_*` predicates test for one kind; `rule_detector.go` emits one
+  finding per site.
+- **handoff_inputs.go** — `AgentDef.HandoffInputs` (OpenAI `handoffs` entries: target and whether `input_filter` / `inputFilter`
+  is set; `HandoffRefs` is untouched) and `DiscoverHandoffInputFilterConfigured` (a `handoff_input_filter` /
+  `handoffInputFilter` argument in non-test code), read by `agent_handoff_missing_input_filter` (OAI-204).
+- **DiscoverCallKwargs** (`repo_call_kwargs.go`) — the fact behind `repo_call_kwarg_matches` (AGCFG-019, 020,
+  021), over the Python and TS/JS parsed files (test paths skipped via `pathclass`). It records a call that
+  passes one keyword from a closed table with a judged value: `env` on `StdioServerParameters` (Python, file imports from `mcp`)
+  or `StdioClientTransport` (TS, imported from `@modelcontextprotocol/sdk/client/stdio.js`), recorded when the launch command is not a literal, with value `environ`
+  (`os.environ`, a name imported from `os`, `.copy()`, `dict(...)`, a dict display with `**os.environ`; `process.env` or an object
+  spreading it, through a type cast), and `warn_only`, `ssrf_protection_enabled` and `trust_remote_code` with the literal `True` or
+  `False` (Python). Each hit is a `models.CallKwargHit` in `RepoInventory.CallKwargs`; a spec of the predicate matches it by exact callee,
+  callee substring, keyword and value. `transitive_capability_exceeds_direct` (OAI-210, OAI-211,
+  `PredAgentTransitiveCapabilityExceedsDirect`) walks `AgentDef.HandoffRefs.Resolved` breadth first with a visited set and asks
+  `PredAgentUsesToolKind` for `shell_invocation` on each target.
+- **DiscoverMCPServerBinds** (`mcp_server_binds.go`) — the fact behind MCP-203, over the
+  Python and TS/JS parsed files (test paths skipped via `pathclass`). Python: a variable bound in
+  the same file to `FastMCP(...)` / `MCPServer(...)` imported from `mcp.server.fastmcp`,
+  `mcp.server.mcpserver`, `mcp.server` or `fastmcp`, whose `.run(transport=<sse|http|streamable-http>,
+  host=<literal>)` (or, SDK v1, a constructor `host=`) names a literal `0.0.0.0` / `::` / `[::]`,
+  with no `auth` / `token_verifier` / `auth_server_provider` / `transport_security` argument and no
+  `**kwargs` splat. TypeScript: `createMcpExpressApp({ host })` imported from
+  `@modelcontextprotocol/sdk/server/express.js` with a literal wildcard host, no `allowedHosts`
+  key or spread, and no import from `@modelcontextprotocol/sdk/server/auth/`. Each hit is a
+  `models.MCPServerBind` in `RepoInventory.MCPServerBinds` (sorted by path and line); the host text
+  is reduced to the judgment and not stored. The Python receiver of `.run(...)` (also
+  `run_sse_async` / `run_streamable_http_async`) is a variable bound in the file to the constructor,
+  the constructor call itself, or a call to a one-hop same-file factory (a top-level, undecorated
+  function with a single `return` of the constructor or of a variable assigned once to it). TypeScript SDK v2 packages and ASGI launches
+  (`uvicorn.run(mcp.http_app(), host=...)`) are not read.
+- **MCP tool description hidden text** (`hidden_text.go`, `rules.PredToolDescriptionHasHiddenText`)
+  — `tool_description_has_hidden_text` runs `analysis.HasHiddenText` (the AGCFG-009/013 zero-width
+  U+200B/200C/200D/FEFF, Tags-block and bidi test, with the same exemptions) over `ToolDef.Description`
+  and the Python `description=` decorator kwarg held in `ToolDef.Config` (MCP-036 / MCP-037).
+- **Static batch 3 rules** (`testdata/rules-fixture/{claude_skill,mcp,openai_sdk}/`) — nine rules with no
+  engine change. They read existing facts: `SkillDef.Description` / `Body` (`skill_text_matches`),
+  `ToolDef.Description` (`has_description_text`), the tool body text and the shell, code-execution
+  and write facts (`has_body_text`, `has_shell_call`, `has_code_exec_call`, `has_write_call`), the
+  handoff graph (`agent_is_subagent_of_any`), .
 - **DiscoverTSOpenAITools** (`ts_openai_tools.go`) — `tool({...})` factory calls
   from `@openai/agents` / `-core` / `-openai`. Captures `name`/`description`
   (registered name), `parameters` top-level keys as `ParamNames`, handler body
@@ -1117,6 +1406,22 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   synthetic kwarg. `langchain_hosted_tools.go` classifies the `PythonREPLTool` /
   `PythonAstREPLTool` / `ShellTool` / `Requests*` built-ins in an agent's tool list
   as `HostedToolDef`s (SDK `langchain`).
+- **DiscoverDeepAgents** (`deepagents_agents.go`) — Python Deep Agents. One
+  `create_deep_agent(...)` call bound to the `deepagents` package by import
+  (`from deepagents import create_deep_agent [as X]`, `deepagents.create_deep_agent`)
+  → `AgentDef` SDK `langchain`, Class `DeepAgent`. The Class is separate from
+  `ReactAgent` / `CreateAgent` so the `langchain_agent` rules do not match it; rules
+  target it with `applies_to: langchain_deep_agent`. Two in-memory facts are stamped
+  for LC-118: `DeepShellBackend` (`backend=` resolves in the same file to a host
+  shell: `LocalShellBackend(...)`, a variable bound once and unconditionally to it, a
+  `CompositeBackend` whose default is one — a LocalShellBackend only inside `routes`
+  does not expose `execute` — or a same-file subclass that does not override
+  `execute` / `aexecute`) and `DeepExecuteGate` (what a literal `interrupt_on` dict
+  says about `"execute"`; `unjudged` when middleware, a harness profile, a splat or a
+  non-literal value could change it). Factories, lambdas, other-module backends and
+  subagent `interrupt_on` overrides are not resolved. `async_create_deep_agent` is not
+  matched (the library does not define it). `PredAgentDeepAgentShellExecuteUngated`
+  reads the two facts.
 - **DiscoverLangGraphGraphs** (`langgraph_graph.go`) — Python raw LangGraph
   graphs. The imperative `StateGraph(...)` → `.add_node` / `.add_edge` →
   `.compile()` builder is emergent across many call sites, so the single-call
@@ -1270,7 +1575,7 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   uses import statements; unresolvable references are flagged `External=true`.
   Hosted-tool dispatch is SDK-aware: OpenAI agents are matched against
   `HostedToolClasses` (11 classes); Google ADK agents against
-  `ADKHostedToolClasses` (13 classes, `adk_hosted_tools.go`); CrewAI agents
+  `ADKHostedToolClasses` (15 classes, `adk_hosted_tools.go`); CrewAI agents
   against `CrewAIHostedToolClasses` (13 classes, `crewai_hosted_tools.go`); and
   Pydantic AI agents against `PydanticAIHostedToolClasses` (4 classes,
   `pydantic_ai_hosted_tools.go`) — but Pydantic native tools live under the
@@ -1393,10 +1698,16 @@ combinations) and triple-vs-single quote markers. Parameter names come from
 any parameter is type-annotated (`typed_parameter` or `typed_default_parameter`
 in tree-sitter terms).
 
+For a Python MCP registration decorator (`@mcp.tool(...)`, `@server.tool(...)`,
+`@x.register_tool(...)`), `py_mcp_description.go` then reads the `description=` argument
+with the SDK's precedence (`description or fn.__doc__`): literal text replaces the docstring
+text, `None` and `""` fall back to it, and any other expression sets the
+`description_computed` fact (a name, a call, an f-string with substitutions).
+
 ### Steps 3–4 — Policy selection and analysis ([internal/rules/](internal/rules/) + [internal/analysis/detectors/](internal/analysis/detectors/))
 
 Detection is **YAML-driven**. The `internal/analysis/detectors` package owns
-five typed interfaces and the `Registry` runtime; concrete detectors are
+six typed interfaces and the `Registry` runtime; concrete detectors are
 produced by `internal/rules` from the YAML policy files resolved out of the
 external rules repository (see §2 — Rule resolution).
 
@@ -2190,7 +2501,7 @@ Discipline rules:
   is legacy/uninitialized and the human renderer collapses such records to
   `file:N` form. Rule detectors that emit a `Finding` MUST propagate the
   entity's `Line` to `Finding.Line` so jump-to-source works from a finding —
-  this is currently done for all five scopes (tool, agent, subagent, skill, repo).
+  this is currently done for all six scopes (tool, agent, subagent, skill, slash_command, repo).
 - **No source-text storage.** The inventory is a structured *index of
   locations*; consumers fetch source by reading the file at
   `(FilePath, Line, EndLine)`. `RawSource` is deliberately **not** included
@@ -2276,6 +2587,7 @@ internal/
 │   ├── ts_discovery.go         TS Claude SDK tool() factory discovery (DiscoverTSTools).
 │   ├── ts_agents.go            TS AgentDef discovery (inline-in-query + typed-const).
 │   ├── ts_handler_facts.go      tsHandlerFacts (shared by all TS tool discovery): shells_out, writes_fs, http_call, dynamic_url (non-literal HTTP URL arg: the SSRF signal), url_scheme_unpinned (dynamic URL with no literal `https://` prefix: the HTTPS-pinning signal).
+│   ├── ts_http_clients.go       HTTP client forms for tsHandlerFacts: imported-under-another-name libraries, extra verbs, same-file axios.create / got.extend / ky.create instances (timeout, base URL, constant URL).
 │   ├── ts_mcp_servers.go       TS MCP server discovery (createSdkMcpServer + 4 config literals).
 │   ├── ts_adk_agents.go         Google ADK TS agent discovery (5 constructors).
 │   ├── ts_adk_hosted_tools.go   Google ADK TS hosted-tool class set (13 classes) + classifier.
@@ -2325,8 +2637,8 @@ internal/
 ├── forge/                       Pre-coding SKILL.md generator (trustabl forge).
 │   ├── detect.go                Detect (dep-manifest recon → categories + (category, language) pairs),
 │   │                            DetectCategories, MergeCategories (dedup + sort two category slices),
-│   │                            SelectTracing (languages + pairs for the Runtime Tracing section).
-│   ├── tracing.go               emitRuntimeTracing + the languageBlocks / frameworkRecipes tables.
+│   │                            SelectTracing (languages + pairs + backends for the Runtime Tracing section).
+│   ├── tracing.go               emitRuntimeTracing + the languageBlocks / frameworkRecipes / backendBlocks tables.
 │   ├── tracingtext/             Embedded markdown text of the Runtime Tracing section.
 │   ├── claims.go                emitToolCallClaims + the claimPlacements table.
 │   ├── claimtext/               Embedded markdown text of the Tool-Call Claims section.
@@ -2504,10 +2816,10 @@ top-level `manifest.yaml`. Tests inject `testdata/rules-fixture/` via
 
 ### Detector interface boundary ([detectors/detector.go](internal/analysis/detectors/detector.go))
 
-The `detectors` package is interface + runtime only. It owns five typed
-interfaces — `ToolDetector`, `AgentDetector`, `RepoDetector`, `SubagentDetector`, `SkillDetector` — and the
+The `detectors` package is interface + runtime only. It owns six typed
+interfaces — `ToolDetector`, `AgentDetector`, `RepoDetector`, `SubagentDetector`, `SkillDetector`, `SlashCommandDetector` — and the
 `Registry` type that runs them. `Registry.New(tool, agent, repo, subagent, skill []…)` accepts
-five slices; `Run`, `Subset(cats…)`, `ApplicableCategories`, and `Count`
+five slices (`WithSlashCommand` adds the sixth); `Run`, `Subset(cats…)`, `ApplicableCategories`, and `Count`
 operate on the union. There is no single `Detector` interface and no
 `Singleton` flag — scope is now an explicit choice at construction time.
 
@@ -2860,14 +3172,17 @@ writing any SDK code.
 
 1. **Detect** (`internal/forge/detect.go`) — calls `ingestion.Resolve` and
    `ingestion.Recon` against the target directory to obtain
-   `RepoProfile.SDKDeps`, then maps each dep name through a local
+   `RepoProfile.SDKDeps` and `RepoProfile.ObsDeps`, then maps each dep name through a local
    `depCategoryMap` table (mirrors `scanner.depNameToSDK`, plus the recon-only
    `google-adk-go`) to produce a sorted, deduplicated
    `[]models.DetectorCategory`. Each dep's `Source` manifest is mapped through
    `ingestion.ManifestLanguage` to a language, yielding `(category, language)`
    pairs for Python, TypeScript and Go. A category declared in a manifest with
    no known language (`composer.json`, say) is also recorded in
-   `Detection.Unplaced`. `DetectCategories` returns the categories alone.
+   `Detection.Unplaced`. An observability dep whose vendor has a row in
+   `backendBlocks` (LangWatch, Python and TypeScript), declared in a hand-edited
+   manifest (not a lock file), becomes a `TracingBackend{Vendor, Language}` in
+   `Detection.Backends`. `DetectCategories` returns the categories alone.
 
 2. **MergeCategories** — deduplicates and sorts the auto-detected slice with
    any categories supplied via `--policy`. Explicit additions are additive, not
@@ -2880,7 +3195,8 @@ writing any SDK code.
    not already place it: a category with no detected pair pairs with every
    selected language, and a language that was not detected pairs with every
    category. Repeating something detection already found changes nothing.
-   When `claude_skill` is the only category, `TracingApplies` is false and the
+   A detected backend is kept when its language is selected; `--lang` never
+   adds one. When `claude_skill` is the only category, `TracingApplies` is false and the
    selection is empty, so neither the section nor the stderr "pass --lang"
    note appears. With no category at all forge exits 1 before this step; if
    `--lang` was given, that message says `--lang` does not select a rule pack.
@@ -2916,8 +3232,14 @@ writing any SDK code.
    the selected languages: Step 1 sets up OpenTelemetry, Step 2 places the
    `agent-reliability-otel-labels` labels, Step 3 says how to choose their
    values, Step 4 lists checks. The text is embedded from
-   `internal/forge/tracingtext/`; two small tables (`languageBlocks`,
-   `frameworkRecipes`) fix what exists and in what order. The section is
+   `internal/forge/tracingtext/`; three small tables (`languageBlocks`,
+   `frameworkRecipes`, `backendBlocks`) fix what exists and in what order. A
+   selected backend's `tracingtext/backends/<vendor>_<language>_setup.md`
+   replaces that language's generic setup block, which would create a second
+   provider, under a `#### <Language> (<Vendor>)` heading, and its `_traps.md`
+   follows the language traps in Step 4; the recipes and Steps 2 and 3 are
+   shared. The LangWatch text gives its OTLP endpoint as scheme, host and path,
+   never one URL, because a URL in a skill body trips CSKILL-020. The section is
    omitted when no selected language has a block. It drops each rule whose
    `language` the category is not used in, through `RuleDef.AppliesToLanguage`
    (the scanner's own language gate, so TypeScript keeps JavaScript rules and
@@ -2934,9 +3256,10 @@ writing any SDK code.
 
 **matchConditionForScope** dispatches "When this applies" text by scope: tool →
 "When defining a tool.", agent → "When declaring an agent.", repo → "For any
-repo using this SDK.", subagent → "When declaring a subagent.", skill →
+repo using this SDK.", subagent → "When declaring a subagent.", slash_command → "When declaring a
+slash command.", skill →
 delegates to the existing `matchCondition` predicate switch. This keeps the
-generated prose accurate for all five scopes without enumerating 15+ predicates.
+generated prose accurate for all six scopes without enumerating 15+ predicates.
 
 **Output.** A valid `SKILL.md` (`allowed-tools: Read`,
 `disable-model-invocation: false`) intended to be dropped into
