@@ -1,0 +1,41 @@
+policy:
+  id: agent_server_mcp_listen_without_host
+  name: Node MCP HTTP server calls listen with no host
+  category: agent_server
+  description: >
+    Repo-scoped rule for a TypeScript or JavaScript MCP server that mounts an SSE or Streamable HTTP
+    transport and calls listen with a port and no host. The pack loads for each scan, because the
+    server may register no tool the engine can discover; the rule's own predicate does the gating.
+    Fires once per call.
+
+rules:
+  - id: MCP-231
+    title: MCP HTTP server calls listen with a port and no host, which binds all interfaces
+    severity: high
+    confidence: 0.5
+    applies_to:
+      - agent_server
+    scope: repo
+    match:
+      repo_mcp_listen_without_host: true
+    explanation: >
+      A TypeScript or JavaScript file imports an @modelcontextprotocol package, names
+      SSEServerTransport or a Streamable HTTP server transport, and calls listen with a port as the
+      first argument and either nothing or a callback after it. Node binds all interfaces when listen
+      gets no host. The file names no authentication or allowed-host list. The advisory for
+      mobile-mcp (GHSA-7fcv-4hr6-54fw, published 2026-12-08, fixed in 0.0.51) states:
+      "`app.listen(port, callback)` was called without a host, so Express bound to `0.0.0.0` while
+      the log message printed `localhost`", and that any machine on the same network could invoke
+      the server's tools. The fixed release takes a host with a default of localhost and adds
+      optional Bearer authentication.
+      Limits of this check: it reads one file at a time and the call shape listen(port) or
+      listen(port, callback). A host passed in an options object, a host held in a variable, a
+      Hono or Fastify serve call, and a server started through another file are not read. Credit is
+      given when the file text names authorization, bearer, auth, an API key, allowedHosts or a
+      passport import, so a server protected in another file can still match, and a file that uses
+      one of those words for another purpose stays silent. MCP-203 reads a literal
+      wildcard host and does not overlap with this rule. Files under test paths are not judged.
+    fix: >
+      Pass a host: app.listen(port, "127.0.0.1", callback). If the server must be reachable from
+      other machines, add bearer authentication and an allowed-host and origin check, and place it
+      behind a network control.

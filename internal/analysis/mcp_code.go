@@ -68,6 +68,7 @@ func DiscoverMCPCode(py, ts []ParsedFile) []models.MCPCodeFact {
 		}
 		out = append(out, discoverTSMCPCode(pf)...)
 		out = append(out, discoverStaticBatch12(pf, false)...)
+		out = append(out, discoverStaticBatch14(pf, false)...)
 		out = append(out, discoverStaticBatch11(pf, false)...)
 	}
 	sort.SliceStable(out, func(i, j int) bool {

@@ -147,4 +147,10 @@ package rules
 // repo_tls_verify_off_in_cert_handler and repo_mcp_result_error_dropped (repo scope, MCPCodeFact
 // kinds). Schemas 55 (static batch 10), 56 (AGCFG-024) and 57 (static batch 11) are merged from main.
 // A binary below 58 skips the rules that use them with META-005.
-const SupportedSchemaVersion = 58
+//
+// Schema 60 adds five predicates (static batch 14): repo_settings_reopens_credential_location,
+// repo_settings_http_hook_outside_sandbox and repo_aio_sandbox_published_on_all_hosts (repo scope,
+// ProjectConfigFacts) and repo_mcp_listen_without_host and repo_jwt_issuer_from_token (repo scope,
+// MCPCodeFact kinds). Schema 59 is held by static batch 13 on its own branch. A binary below 60 skips the
+// rules that use them with META-005.
+const SupportedSchemaVersion = 60
