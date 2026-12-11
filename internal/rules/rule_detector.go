@@ -312,6 +312,8 @@ func configHitLocation(m MatchExpr, pc models.ProjectConfigFacts) (string, int) 
 		hits = pc.AgentServerNoKey
 	case m.RepoSettingsAllowUnscopedGrant != nil:
 		hits = pc.UnscopedAllow
+	case m.RepoSettingsAllowOutsideProjectPath != nil:
+		hits = pc.OutsideProjectFileAllow
 	case m.RepoClaudeSettingsLocalCommitted != nil:
 		hits = pc.LocalSettingsCommitted
 	case m.RepoMCPConfigLaunchesDeprecatedPackage != nil:

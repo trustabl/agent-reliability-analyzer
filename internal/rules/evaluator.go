@@ -274,6 +274,9 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoSettingsAllowUnscopedGrant != nil && (len(inv.ProjectConfig.UnscopedAllow) > 0) != *e.RepoSettingsAllowUnscopedGrant {
 		return false
 	}
+	if e.RepoSettingsAllowOutsideProjectPath != nil && (len(inv.ProjectConfig.OutsideProjectFileAllow) > 0) != *e.RepoSettingsAllowOutsideProjectPath {
+		return false
+	}
 	if e.RepoClaudeSettingsLocalCommitted != nil && (len(inv.ProjectConfig.LocalSettingsCommitted) > 0) != *e.RepoClaudeSettingsLocalCommitted {
 		return false
 	}
@@ -830,6 +833,7 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_agent_server_allows_any_origin":              true,
 		"repo_agent_server_exposed_without_key":            true,
 		"repo_settings_allow_unscoped_grant":               true,
+		"repo_settings_allow_outside_project_path":         true,
 		"repo_claude_settings_local_committed":             true,
 		"repo_mcp_config_launches_deprecated_package":      true,
 		"repo_mcp_config_env_loads_code":                   true,
@@ -995,6 +999,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoAgentServerAllowsAnyOrigin != nil, "repo_agent_server_allows_any_origin")
 	add(e.RepoAgentServerExposedWithoutKey != nil, "repo_agent_server_exposed_without_key")
 	add(e.RepoSettingsAllowUnscopedGrant != nil, "repo_settings_allow_unscoped_grant")
+	add(e.RepoSettingsAllowOutsideProjectPath != nil, "repo_settings_allow_outside_project_path")
 	add(e.RepoClaudeSettingsLocalCommitted != nil, "repo_claude_settings_local_committed")
 	add(e.RepoMCPConfigLaunchesDeprecatedPackage != nil, "repo_mcp_config_launches_deprecated_package")
 	add(e.RepoMCPConfigEnvLoadsCode != nil, "repo_mcp_config_env_loads_code")
