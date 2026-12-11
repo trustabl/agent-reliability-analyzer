@@ -30,6 +30,8 @@
       "analyze",
       "fix"
     ],
-    "websiteURL": "https://github.com/trustabl/agent-reliability-analyzer"
+    "websiteURL": "https://github.com/trustabl/agent-reliability-analyzer",
+    "composerIcon": "./assets/logo_favicon.png",
+    "logo": "./assets/logo-256.png"
   }
 }
