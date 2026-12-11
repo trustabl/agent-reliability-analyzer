@@ -347,6 +347,24 @@ upgraded.
 
 ### Changed
 
+- **TypeScript MCP tool discovery: low-level `Server` tool lists (no rule or schema change).**
+  New `ts_mcp_lowlevel.go` reads a server whose tools come from a `tools/list` request handler
+  (`ListToolsRequestSchema` in v1, the string `'tools/list'` in v2) that returns an array literal
+  of `{ name, description, inputSchema }` objects, directly, through a same-file constant, a local
+  `const tools = [...]` or `Promise.resolve(...)`. Each entry becomes a tool (parameter names
+  from `inputSchema.properties`; a computed description sets `description_computed` as before).
+  Each tool is tied to the code the `tools/call` handler runs for its name: a `switch` on
+  `request.params.name` (or a local or destructured `name`), an `if (name === "x")` chain, or an
+  object literal of handlers indexed by the name. Handler facts come from that branch plus, one
+  hop, the same-file method (`this.x(...)`) or function it calls; a dispatch inside a `try` with
+  a `catch` sets `try_catch`. A tool whose name matches no branch is still reported, with no
+  handler facts. A list that is not an array literal (`tools: doc.tools`, `.map(...)`, a
+  spread) yields nothing for the unreadable part. On tavily-mcp the TypeScript tools detected go
+  from 0 to 6. Left out, by decision: firecrawl's `addTool` is its own `McpRuntime` class
+  (`src/mcp/runtime.ts`), not the `fastmcp` package (not a dependency), so it is not supported;
+  sentry mcp-core registers tools in a loop over a computed, imported registry (not a same-file
+  array), so loops from data are not supported. New fixture
+  `testdata/corpus/ts-mcp-lowlevel-fixture/`.
 - **TypeScript MCP tool discovery covers more registration shapes (no rule or schema change).**
   `ts_mcp_proper.go` now finds tools in servers that import the v2 SDK package root
   (`@modelcontextprotocol/server`), in registration helpers that receive the server as a typed
