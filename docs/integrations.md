@@ -17,24 +17,27 @@ listing lives.
 ## Where Trustabl is listed
 
 The directories Trustabl is published in, and the ones a submission is open
-with. Anything not on this list has no entry yet.
+with. Checked live on 12 December 2026. MCP indexers, package registries and
+curated lists are in [`listings.md`](listings.md).
 
 | Directory | Status | Since |
 |---|---|---|
 | [MCP Registry](https://registry.modelcontextprotocol.io/?q=trustabl) | **Listed** | 24 Sep 2026 |
-| [Claude Directory](claude-plugin.md) | **Listed** | 29 Sep 2026 |
+| [Claude Directory](claude-plugin.md) | In review | — |
 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trustabl.trustabl) | **Listed** | 11 Sep 2026 |
-| [Cursor](https://cursor.directory/plugins/trustabl) | **Listed** | 11 Aug 2026 |
+| [Cursor Directory](https://grok-build.directory/plugins/trustabl) (now Grok Build Directory) | **Listed** | 11 Aug 2026 |
 | [GitHub Marketplace](https://github.com/marketplace/actions/trustabl-fix-agent-reliability-issues) | **Listed** | — |
 | [GitLab CI/CD Catalog](https://gitlab.com/explore/catalog/trustabl-ai/components) | **Listed** | — |
 | [Bitbucket Pipes](https://bitbucket.org/hoolisoftware/trustabl-pipe) | **Listed** | 18 Aug 2026 |
-| [in-toto](https://github.com/in-toto/friends/pull/122) | Submitted | 28 Sep 2026 |
+| [in-toto friends](https://github.com/in-toto/friends/pull/122) | **Listed** | 9 Oct 2026 |
 | [Google ADK](https://github.com/google/adk-docs/pull/2290) | Submitted | 1 Oct 2026 |
 | [Vercel AI SDK](https://github.com/vercel/ai/pull/22206) | Submitted | 7 Oct 2026 |
 | [NVIDIA NemoClaw](https://github.com/NVIDIA/nemoclaw-community/issues/196) | Proposed | 5 Oct 2026 |
+| [HOL Registry](https://hol.org/registry/plugins/trustabl%2Fagent-reliability-analyzer) | **Listed** | Dec 2026 |
+| OWASP GenAI Security Solutions Landscape | Submitted | 1 Dec 2026 |
 | [npm](https://www.npmjs.com/package/@trustabl/ai-sdk) | **Listed** | 2 Oct 2026 |
 | [PyPI](https://pypi.org/project/pydantic-ai-trustabl/) | **Listed** | 6 Oct 2026 |
-| Pydantic AI | Not listed | — |
+| [Pydantic AI](https://github.com/pydantic/pydantic-ai/issues/9944) | Not listed, maintainers declined for now | 1 Dec 2026 |
 
 ---
 
@@ -150,10 +153,16 @@ neither. It arrived without prior discussion, and it was filed under Guardrails
 & Safety, which lists capabilities that shield a run in progress, while this one
 analyses source code and never sees a request.
 
-[Issue #9944](https://github.com/pydantic/pydantic-ai/issues/9944) takes the
-documented route instead: it asks maintainers which section they want, offers a
-new heading as an alternative, and accepts "nowhere" as an answer. A pull
-request follows only if they name a placement.
+[Issue #9944](https://github.com/pydantic/pydantic-ai/issues/9944) took the
+documented route instead: it asked maintainers which section they want, offered
+a new heading as an alternative, and accepted "nowhere" as an answer.
+
+They answered on 1 December 2026 and closed the issue: no listing for now. The
+third-party capabilities page is now a short list in three groups (Agent Skills,
+Data & Analytics, Retrieval & RAG), they will not add a group for a single
+package, and the package's own README is the right home for the usage example.
+A maintainer may revisit a category if more capabilities of this kind appear.
+So the Pydantic AI target is closed until then, and no pull request follows.
 
 Upstreaming into the harness is deliberately not attempted yet. Their guide
 treats that as a conversation for a capability that already has users, and
@@ -226,7 +235,7 @@ Registry listing: **[io.github.trustabl/agent-reliability-analyzer](https://regi
 
 | Ecosystem | Relationship | Listing |
 |---|---|---|
-| **in-toto** | Trustabl emits a signed scan attestation; in-toto makes it verifiable across the supply chain, so a verifier can prove an agent was checked against a known ruleset before it shipped | [Submitted](https://github.com/in-toto/friends/pull/122) |
+| **in-toto** | Trustabl emits a signed scan attestation; in-toto makes it verifiable across the supply chain, so a verifier can prove an agent was checked against a known ruleset before it shipped | [Listed](https://github.com/in-toto/friends/pull/122) |
 | **NVIDIA OpenShell** | Trustabl derives least-privilege policy from agent code, identity and required endpoints; OpenShell enforces it at runtime | [Proposed](https://github.com/NVIDIA/nemoclaw-community/issues/196) |
 
 See [`attestation.md`](attestation.md) for the attestation format.
