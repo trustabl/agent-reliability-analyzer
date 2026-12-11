@@ -6,15 +6,28 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 58 (`rules.SupportedSchemaVersion`; 42 to 57 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11, 58 is static batch 12). The rules fixture
-goes from 389 to 473 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules, AGCFG-024, the three static batch 11 rules and the six static batch 12 rules below). `ScanID` changes, as with every
-schema bump, because it folds the engine's supported schema version. Engines without schema 58
+Rule schema 41 → 60 (`rules.SupportedSchemaVersion`; 42 to 59 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11, 58 is static batch 12, 59 is static batch 13, 60 is static batch 14). The rules fixture
+goes from 389 to 479 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules, AGCFG-024, the three static batch 11 rules the six static batch 12 rules, AGCFG-027 and the five static batch 14 rules below). `ScanID` changes, as with every
+schema bump, because it folds the engine's supported schema version. Engines without schema 60
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
 upgraded.
 
 ### Added
 
 - **HTTP client forms in TypeScript tool handlers (no schema change, no rule change).** `tsHandlerFacts` now records `http_call` (and the URL, timeout and redirect facts the SSRF, HTTPS-pinning and timeout rules read) for a library imported under another name (`node-fetch`, `cross-fetch`, `isomorphic-fetch`, a named `undici` import, `require`), for verbs the literal list lacked (`axios.head` / `options`, `got.put` / `patch` / `delete` / `head`, `ky.*`, `superagent.*`) and for a call on a client created in the same file by `axios.create`, `got.extend`, `ky.create` or `ky.extend` (variable, module constant, class field, `this.x = ...`). The timeout is read from the create config, `<client>.defaults.timeout`, the call (the options argument at its real position, so a request body key named `timeout` does not count; an options value built elsewhere counts as bounded) and a superagent `.timeout()` chain; ky's default 10 s timeout counts unless `timeout: false`. A `baseURL` / `prefixUrl` clears a `/path` template, and a string constant in the same file clears a name or member URL, for the new forms only: the existing literal callees behave exactly as before. A client from another file, a helper method the handler calls and Node's `http` / `https` are not followed. Python already resolves same-function `requests.Session`, `httpx.Client` / `AsyncClient` (including `async with`) and `aiohttp.ClientSession`; module-level and `self.x` clients and a bare `urlopen` are still not recognized. Unit tests per form in `ts_http_clients_test.go`; corpus fixture `testdata/corpus/http-client-forms-fixture/`.
+- **Static batch 14: sandbox credential re-open, HTTP guard hook outside the sandbox allowlist, AIO Sandbox publish address, Node `listen` with no host, JWT issuer from the token (rule schema 58 → 60; +5 rules, five predicates).**
+  **AGCFG-028** (high, 0.5, `agent_config/sandbox_credential_reopen.yaml`, `repo_settings_reopens_credential_location`, `ProjectConfigFacts.SandboxCredentialReopen`) flags a committed Claude Code settings entry in `sandbox.filesystem.allowWrite` or `permissions.additionalDirectories` that covers a credential location the sandbox hides from 2.1.341 (sandboxing page: a location is readable again when write access is granted). **AGCFG-029** (medium, 0.4, `agent_config/http_hook_sandbox_allowlist.yaml`, `repo_settings_http_hook_outside_sandbox`, `HTTPHookOutsideSandboxAllowlist`) flags an http `PreToolUse` or `PermissionRequest` hook whose host is not in `sandbox.network.allowedDomains` while the sandbox is on and `onFailure` is not `block` (hooks page; changelog 2.1.339). **AGSRV-005** (high, 0.5, `agent_server/aio_sandbox_published.yaml`, `repo_aio_sandbox_published_on_all_hosts`, `AIOSandboxPublished`) flags a compose service or `docker run` that publishes AIO Sandbox port 8080 on all interfaces (GHSA-phf3-hfc9-3jh6, CVE-2026-147579; no fixed release named). **MCP-231** (high, 0.5, `agent_server/mcp_listen_without_host.yaml`, `repo_mcp_listen_without_host`) flags `listen(port[, callback])` in a TypeScript MCP SSE or Streamable HTTP server with no auth named (GHSA-7fcv-4hr6-54fw, mobile-mcp: fires on `0.0.50`, silent on `0.0.51`). **MCP-232** (high, 0.6, `agent_server/jwt_issuer_from_token.yaml`, `repo_jwt_issuer_from_token`) flags a `jwtVerify` issuer option built from the `iss` of a token decoded without verification (GHSA-hvvp-67p3-j379, @frontmcp/auth: fires on `v1.5.3`, silent on `v1.5.4`). The last two read `MCPCodeFact` kinds from `analysis/static_batch14.go`; the config facts are in `analysis/static_batch14_config.go`. Schema 59 is held by static batch 13 on its own branch. Rulebook docs under `docs/Policy/` with the same file names. Engines without schema 60 skip these rules with META-005.
+
+- **Static batch 13: committed Read or Edit allow rule outside the project (rule schema 58 → 59; +1 rule, one predicate).**
+  **AGCFG-027** (high, 0.4, `agent_config/outside_project_allow.yaml`, `repo_settings_allow_outside_project_path`,
+  `ProjectConfigFacts.OutsideProjectFileAllow`) flags a `permissions.allow` entry of a committed `.claude/settings*.json`
+  for Read or Edit whose path starts with `//` (absolute), is `~` or starts with `~/` (home). Claude Code's permissions
+  page anchors `/path` at the settings source, so `Read(/**)` is project-relative and is not flagged, and it says a
+  `Write(path)` rule is accepted but not matched, so that form is not judged. A deny or ask rule with the same tool and
+  path in the same `.claude/` folder cancels it. Source: the VulnCheck advisories for CVE-2026-147795 and CVE-2026-147796
+  (published 2026-12-09), context-mode. The predicate is new and sits beside `repo_settings_allow_unscoped_grant`
+  (AGCFG-017), which is unchanged. Rulebook doc: `docs/Policy/agent_config/outside_project_allow.md`. Engines without
+  schema 59 skip the rule with META-005.
 - **Static batch 12: TLS retry, tool-result error status, update-tool omission, guidance with no control, skill charset, OpenCode endpoint (rule schema 57 → 58; +6 rules, six predicates).**
   **AGSRV-004** (high, 0.6, `agent_server/tls_retry.yaml`, `repo_tls_verify_off_in_cert_handler`) flags a Python except clause that names a certificate failure and turns TLS verification off inside it
   (GHSA-mxwj-93g9-cc5r, nanobot-ai, no CVE ID on the advisory page: fires on `v0.4.0`, silent on `v0.4.1`). **MCP-230** (medium, 0.4, `agent_server/mcp_result_status.yaml`, `repo_mcp_result_error_dropped`)
@@ -217,6 +230,12 @@ upgraded.
 
 ### Fixed
 
+- **smolagents projects are no longer reported as the Claude Agent SDK (no rule or schema change).**
+  A bare `@tool` imported from `smolagents` fell through to the historical Claude default, so a
+  smolagents app was listed with `sdks: ["claude_agent_sdk"]` and the Claude rules (CSDK-203, CSDK-208)
+  fired on it. A `tool` bound by `from smolagents import ...` now resolves to no SDK, so its functions
+  are not discovered as tools. smolagents itself is still not modelled.
+
 - **Python MCP discovery reads `description=` (no rule or schema change).**
   Python MCP discovery (`@mcp.tool(...)`, `@server.tool(...)`, `@x.register_tool(...)`; the call
   forms `add_tool` and `Tool(...)` are still not discovered) now reads the `description=` argument,
@@ -348,6 +367,24 @@ upgraded.
 
 ### Changed
 
+- **TypeScript MCP tool discovery: low-level `Server` tool lists (no rule or schema change).**
+  New `ts_mcp_lowlevel.go` reads a server whose tools come from a `tools/list` request handler
+  (`ListToolsRequestSchema` in v1, the string `'tools/list'` in v2) that returns an array literal
+  of `{ name, description, inputSchema }` objects, directly, through a same-file constant, a local
+  `const tools = [...]` or `Promise.resolve(...)`. Each entry becomes a tool (parameter names
+  from `inputSchema.properties`; a computed description sets `description_computed` as before).
+  Each tool is tied to the code the `tools/call` handler runs for its name: a `switch` on
+  `request.params.name` (or a local or destructured `name`), an `if (name === "x")` chain, or an
+  object literal of handlers indexed by the name. Handler facts come from that branch plus, one
+  hop, the same-file method (`this.x(...)`) or function it calls; a dispatch inside a `try` with
+  a `catch` sets `try_catch`. A tool whose name matches no branch is still reported, with no
+  handler facts. A list that is not an array literal (`tools: doc.tools`, `.map(...)`, a
+  spread) yields nothing for the unreadable part. On tavily-mcp the TypeScript tools detected go
+  from 0 to 6. Left out, by decision: firecrawl's `addTool` is its own `McpRuntime` class
+  (`src/mcp/runtime.ts`), not the `fastmcp` package (not a dependency), so it is not supported;
+  sentry mcp-core registers tools in a loop over a computed, imported registry (not a same-file
+  array), so loops from data are not supported. New fixture
+  `testdata/corpus/ts-mcp-lowlevel-fixture/`.
 - **TypeScript MCP tool discovery covers more registration shapes (no rule or schema change).**
   `ts_mcp_proper.go` now finds tools in servers that import the v2 SDK package root
   (`@modelcontextprotocol/server`), in registration helpers that receive the server as a typed

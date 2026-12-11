@@ -29,6 +29,12 @@ const (
 	// MCPCodeResultErrorDropped is a function that reads the content of an MCP CallToolResult and
 	// never names isError or is_error (MCP-230).
 	MCPCodeResultErrorDropped MCPCodeKind = "result_error_dropped"
+	// MCPCodeListenWithoutHost is a listen call with a port and no host in a file that mounts an MCP
+	// SSE or Streamable HTTP server transport and names no authentication (MCP-231).
+	MCPCodeListenWithoutHost MCPCodeKind = "listen_without_host"
+	// MCPCodeJWTIssuerFromToken is a jwtVerify call whose issuer option reads the iss claim of a value
+	// decoded from the same token without verification (MCP-232).
+	MCPCodeJWTIssuerFromToken MCPCodeKind = "jwt_issuer_from_token"
 	// MCPCodeHostOnlyLocalGate is a function that limits management routes to local callers by
 	// testing the request Host against the loopback names, in a file that reads no peer address
 	// (MCP-228).

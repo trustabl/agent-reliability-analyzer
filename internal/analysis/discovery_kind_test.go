@@ -116,3 +116,46 @@ def also_not():
 		}
 	}
 }
+
+// smolagents exports its own `@tool`. A file that imports it (and not the Claude
+// SDK) must not have its tools classified as Claude Agent SDK tools: that marked
+// smolagents projects as claude_agent_sdk and fired Claude rules on them. Until
+// smolagents is modelled, its `@tool` functions are not discovered at all.
+func TestKindFromDecorators_SmolagentsToolIsNotClaude(t *testing.T) {
+	src := `from smolagents import CodeAgent, HfApiModel, load_tool, tool
+
+@tool
+def get_current_time_in_timezone(timezone: str) -> str:
+    """Fetch the current local time in a timezone.
+    Args:
+        timezone: A valid timezone.
+    """
+    return timezone
+
+agent = CodeAgent(model=HfApiModel(), tools=[get_current_time_in_timezone])
+`
+	pf := parsePyFile(t, "app.py", src)
+	for _, td := range analysis.DiscoverToolsFromParsed([]analysis.ParsedFile{pf}) {
+		if td.Kind == models.KindClaudeSDKTool {
+			t.Errorf("%s: classified as %q; a smolagents @tool is not a Claude SDK tool", td.Name, td.Kind)
+		}
+	}
+
+	// The same name imported from the Claude SDK later in the file still wins
+	// (last binding), so the guard does not hide real Claude tools.
+	src2 := `from smolagents import tool
+from claude_agent_sdk import tool
+
+@tool
+def real_claude(args):
+    return args
+`
+	pf2 := parsePyFile(t, "both.py", src2)
+	kind := map[string]models.ToolKind{}
+	for _, td := range analysis.DiscoverToolsFromParsed([]analysis.ParsedFile{pf2}) {
+		kind[td.Name] = td.Kind
+	}
+	if kind["real_claude"] != models.KindClaudeSDKTool {
+		t.Errorf("real_claude: got kind %q, want %q", kind["real_claude"], models.KindClaudeSDKTool)
+	}
+}

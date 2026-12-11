@@ -492,6 +492,17 @@ type ProjectConfigFacts struct {
 	// list when no deny or ask rule and no PreToolUse hook in the committed Claude Code settings covers
 	// it. AGCFG-026 reads it.
 	GuidanceUnenforced []ConfigHit `json:"guidance_unenforced,omitempty"`
+	// SandboxCredentialReopen is an entry of sandbox.filesystem.allowWrite or permissions.additionalDirectories
+	// in a committed Claude Code settings file that is, or lies above or inside, a credential location the
+	// sandbox hides by default. AGCFG-028 reads it.
+	SandboxCredentialReopen []ConfigHit `json:"sandbox_credential_reopen,omitempty"`
+	// HTTPHookOutsideSandboxAllowlist is an http hook on PreToolUse or PermissionRequest in a settings file
+	// with sandbox.enabled true whose host is not in sandbox.network.allowedDomains and whose onFailure is
+	// not "block". AGCFG-029 reads it.
+	HTTPHookOutsideSandboxAllowlist []ConfigHit `json:"http_hook_outside_sandbox_allowlist,omitempty"`
+	// AIOSandboxPublished is a Docker Compose service or docker run command that runs the AIO Sandbox image
+	// and publishes its port 8080 on all host interfaces. AGSRV-005 reads it.
+	AIOSandboxPublished []ConfigHit `json:"aio_sandbox_published,omitempty"`
 	// ScriptAgentBypass is a package.json lifecycle script, a .husky hook line or a
 	// JS/TS process-spawn call that starts claude, gemini, codex, aider or "q chat"
 	// with a flag its vendor documents as turning off approvals or the sandbox. The
@@ -517,6 +528,11 @@ type ProjectConfigFacts struct {
 	// mcp__ entry, not cancelled by a deny or ask rule of the same shape in the
 	// same .claude/ folder. AGCFG-017 reads this list.
 	UnscopedAllow []ConfigHit `json:"unscoped_allow,omitempty"`
+	// OutsideProjectFileAllow is a permissions.allow entry in .claude/settings*.json for Read or Edit
+	// whose path is anchored outside the project: a "//" absolute path, "~" or a "~/" home path. A
+	// deny or ask rule with the same tool and path in the same .claude/ folder cancels it. AGCFG-027
+	// reads this list.
+	OutsideProjectFileAllow []ConfigHit `json:"outside_project_file_allow,omitempty"`
 	// LocalSettingsCommitted is a .claude/settings.local.json in the scanned tree
 	// that no .gitignore in the tree ignores. AGCFG-018 reads this list.
 	LocalSettingsCommitted []ConfigHit `json:"local_settings_committed,omitempty"`

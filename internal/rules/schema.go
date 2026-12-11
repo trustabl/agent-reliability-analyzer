@@ -222,6 +222,8 @@ type MatchExpr struct {
 	RepoAgentServerAllowsAnyOrigin         *bool `yaml:"repo_agent_server_allows_any_origin,omitempty"`
 	RepoAgentServerExposedWithoutKey       *bool `yaml:"repo_agent_server_exposed_without_key,omitempty"`
 	RepoSettingsAllowUnscopedGrant         *bool `yaml:"repo_settings_allow_unscoped_grant,omitempty"`
+	// RepoSettingsAllowOutsideProjectPath: static batch 13 (schema 59), AGCFG-027.
+	RepoSettingsAllowOutsideProjectPath    *bool `yaml:"repo_settings_allow_outside_project_path,omitempty"`
 	RepoClaudeSettingsLocalCommitted       *bool `yaml:"repo_claude_settings_local_committed,omitempty"`
 	RepoMCPConfigLaunchesDeprecatedPackage *bool `yaml:"repo_mcp_config_launches_deprecated_package,omitempty"`
 	RepoMCPHardcodedCredential             *bool `yaml:"repo_mcp_hardcoded_credential,omitempty"`
@@ -256,6 +258,13 @@ type MatchExpr struct {
 	RepoMCPResultErrorDropped             *bool `yaml:"repo_mcp_result_error_dropped,omitempty"`
 	RepoAgentConfigOverridesModelEndpoint *bool `yaml:"repo_agent_config_overrides_model_endpoint,omitempty"`
 	RepoGuidanceProhibitionUnenforced     *bool `yaml:"repo_guidance_prohibition_unenforced,omitempty"`
+
+	// Static batch 14 (schema 60). The last two read the MCPCodeFact kind of the same meaning.
+	RepoSettingsReopensCredentialLocation *bool `yaml:"repo_settings_reopens_credential_location,omitempty"`
+	RepoSettingsHTTPHookOutsideSandbox    *bool `yaml:"repo_settings_http_hook_outside_sandbox,omitempty"`
+	RepoAIOSandboxPublishedOnAllHosts     *bool `yaml:"repo_aio_sandbox_published_on_all_hosts,omitempty"`
+	RepoMCPListenWithoutHost              *bool `yaml:"repo_mcp_listen_without_host,omitempty"`
+	RepoJWTIssuerFromToken                *bool `yaml:"repo_jwt_issuer_from_token,omitempty"`
 	SkillFileCharsetHazard                *bool `yaml:"skill_file_charset_hazard,omitempty"`
 	ToolUpdateOmissionUnstated            *bool `yaml:"tool_update_omission_unstated,omitempty"`
 	// Static batch 11 (schema 57). Each reads the MCPCodeFact kind of the same meaning.

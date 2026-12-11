@@ -1,0 +1,15 @@
+{
+  "description": "Read(//**) in a string that is not a rule",
+  "permissions": {
+    "allow": [
+      "Read(/**)",
+      "Read(/docs/**)",
+      "Read(./**)",
+      "Read(src/**)",
+      "Edit(/src/**)",
+      "Write(//etc/**)",
+      "Read(//tmp/**)"
+    ],
+    "deny": ["Read(//tmp/**)"]
+  }
+}

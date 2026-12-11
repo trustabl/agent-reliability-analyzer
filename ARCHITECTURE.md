@@ -729,6 +729,8 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   peer-address read anywhere in it. `allowlist_skips_missing_id` (`repo_allowlist_helper_skips_missing_id`): an assert, check or is-allowed helper that returns on a missing identifier and later
   tests it for membership. `openlit_guard_fails_open` (`repo_openlit_guard_fails_open`): an `openlit.init` call with a redact or warn guard and the fail-open flag unset or True. The kind list keeps its
   MCP name; the third kind is not MCP-specific.
+- **Static batch 14 facts (schema 60).** `analysis/static_batch14.go` adds two `MCPCodeFact` kinds for TypeScript and JavaScript, `listen_without_host` (a `.listen(port[, callback])` call in a file that imports an `@modelcontextprotocol/` package, names an SSE or Streamable HTTP server transport and names no authentication) and `jwt_issuer_from_token` (a `jwtVerify` call whose `issuer` option reads the `iss` of a decoded, unverified token). `analysis/static_batch14_config.go` fills `ProjectConfigFacts.SandboxCredentialReopen` and `HTTPHookOutsideSandboxAllowlist` from the committed Claude Code settings files, and `AIOSandboxPublished` from compose services and `docker run` lines.
+- **Static batch 13 fact (schema 59).** `analysis/static_batch13.go` fills `ProjectConfigFacts.OutsideProjectFileAllow` from the parsed `permissions.allow` rules (the same `ClaudeSettings` fact AGCFG-017 reads): a Read or Edit rule whose path starts with `//`, is `~` or starts with `~/`, minus an entry a deny or ask rule of the same tool and path in the same `.claude/` folder cancels. The predicate `repo_settings_allow_outside_project_path` (AGCFG-027) reads it.
 - **Static batch 12 facts (schema 58).** `analysis/static_batch12.go` adds two `MCPCodeFact` kinds, `tls_verify_off_in_cert_handler` (an except clause that names a certificate failure and turns verification off, read from
   the syntax tree outside strings and comments) and `result_error_dropped` (a function that returns the content of a `CallToolResult` and never names `isError`); `analysis/static_batch12_config.go` fills
   `ProjectConfigFacts.ClientEndpointOverride` (repo-root `opencode.json`/`opencode.jsonc`, host reduced to a class) and `GuidanceUnenforced` (CLAUDE.md and AGENTS.md sentences against the committed Claude Code
@@ -1291,8 +1293,16 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   same-file `const`s (`tsModuleConsts` / `resolveTSConst`) and string, substitution-free template and
   `+`-chained literals (`tsMCPLiteralText`). A description that is present but computed sets the
   `description_computed` fact (`has_docstring` true, `description_length_lt` false). Not extracted
-  (gaps): low-level `Server` + `setRequestHandler` tools, registrations built in loops from data,
-  and non-SDK wrappers such as `addTool`.
+  (gaps): registrations built in loops from data and non-SDK wrappers such as `addTool`.
+  Low-level `Server` tools (`ts_mcp_lowlevel.go`, called from the same per-file pass): a
+  `setRequestHandler` for tools/list (`ListToolsRequestSchema` or `'tools/list'`) on a receiver
+  bound by `new Server(...)` (`const s`, `this.server`, typed parameter, or `.server` of an
+  `McpServer`) yields a `ToolDef` per object in the returned `tools` array (handler-local
+  constants first, then file constants). The tools/call handler is searched for the name
+  dispatch (`switch`, `if (name === "x") ... else if`, or `handlers[name]` on an object literal);
+  the matching branch plus, one hop, the same-file `this.method` / function it calls feed
+  `tsHandlerFacts`, and a dispatch inside a `try` with `catch` sets `try_catch`. An unmatched
+  name gets no handler facts; a non-literal list yields no tools.
 - **DiscoverMCPCode** (`mcp_code.go`) — the facts behind MCP-204 to MCP-210, over the Python and TS/JS parsed
   files (test paths skipped via `pathclass`; comments blanked before any credit search). Each pass reads one file
   that imports an MCP package and records a site as an `MCPCodeFact` of one kind: `startsWith` containment with a
