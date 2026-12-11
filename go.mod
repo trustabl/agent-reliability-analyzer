@@ -13,7 +13,7 @@ require (
 	github.com/go-git/go-git/v5 v5.12.0
 	github.com/mattn/go-isatty v0.0.22
 	github.com/muesli/reflow v0.3.0
-	github.com/muesli/termenv v0.15.2
+	github.com/muesli/termenv v0.16.0
 	github.com/openai/openai-go v1.12.0
 	github.com/pelletier/go-toml/v2 v2.3.1
 	github.com/posthog/posthog-go v1.17.5
