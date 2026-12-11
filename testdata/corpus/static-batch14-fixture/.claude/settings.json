@@ -1,0 +1,12 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "filesystem": { "allowWrite": ["~/.kube", "~/.ssh"] }
+  },
+  "permissions": { "additionalDirectories": ["~/.aws/"] },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "http", "url": "https://policy.example-corp.test/check" }] }
+    ]
+  }
+}

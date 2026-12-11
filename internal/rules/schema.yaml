@@ -1244,6 +1244,33 @@ rules:
 #       five actions (recursive delete, force push, sudo, reading or editing .env, package publish) after the prohibition word with only a verb or article between them (a table row is skipped),
 #       and no deny or ask rule in a committed .claude/settings*.json names that action and no such
 #       file defines a PreToolUse hook (ProjectConfigFacts.GuidanceUnenforced). AGCFG-026.
+#   repo_settings_reopens_credential_location: true | false
+#       Schema 60. An entry of sandbox.filesystem.allowWrite or permissions.additionalDirectories in a
+#       committed .claude/settings*.json is the home directory or a parent of it (~, /, /home, /Users,
+#       /home/user, /Users/user, /root), ~/.config, or a location the sandbox hides by default (~/.ssh,
+#       ~/.aws, ~/.config/gcloud, ~/.azure, ~/.okta, ~/.vault-token, ~/.terraform.d, ~/.terraformrc,
+#       ~/.gnupg) or a path below one, with a trailing slash or /** removed
+#       (ProjectConfigFacts.SandboxCredentialReopen). AGCFG-028.
+#   repo_settings_http_hook_outside_sandbox: true | false
+#       Schema 60. A committed Claude Code settings file sets sandbox.enabled to true and has an http
+#       hook on PreToolUse or PermissionRequest whose host (not localhost or a loopback address, no
+#       variable in the URL) matches no entry of sandbox.network.allowedDomains in the same file and
+#       whose onFailure is not "block" (ProjectConfigFacts.HTTPHookOutsideSandboxAllowlist). AGCFG-029.
+#   repo_aio_sandbox_published_on_all_hosts: true | false
+#       Schema 60. A Docker Compose service, or a docker run command in a Dockerfile, shell script or
+#       Makefile, runs ghcr.io/agent-infra/sandbox or an all-in-one-sandbox image and publishes
+#       container port 8080 without a loopback host address (ProjectConfigFacts.AIOSandboxPublished).
+#       AGSRV-005.
+#   repo_mcp_listen_without_host: true | false
+#       Schema 60. In a TypeScript or JavaScript file that imports an @modelcontextprotocol package,
+#       names SSEServerTransport or a Streamable HTTP server transport and names no authorization,
+#       bearer, auth, API key, allowedHosts or passport, a call whose callee ends in .listen with a
+#       port (or a numeric string) as the only argument or followed by a function (MCPCodeFact kind
+#       listen_without_host). MCP-231.
+#   repo_jwt_issuer_from_token: true | false
+#       Schema 60. A jwtVerify call whose third argument is an object with an issuer property that
+#       reads the iss claim of a name bound in the file to a decode call, or of a decode call directly
+#       (MCPCodeFact kind jwt_issuer_from_token). MCP-232.
 #   repo_script_runs_agent_cli_with_bypass_flag: true | false
 #       A package.json lifecycle script (preinstall, install, postinstall, prepare), a
 #       .husky hook file line, or a JS/TS process-spawn call (spawn, spawnSync, exec,
@@ -1290,6 +1317,14 @@ rules:
 #       Write or their (*) form, or a whole-server mcp__server or mcp__server__* entry. A
 #       deny or ask rule of the same shape in the same .claude/ folder cancels it
 #       (ProjectConfigFacts.UnscopedAllow). The entry is named in the Reason. AGCFG-017.
+#   repo_settings_allow_outside_project_path: true | false
+#       Schema 59. A permissions.allow entry of .claude/settings.json or settings.local.json is a
+#       Read or Edit rule whose path starts with "//" (an absolute path from the filesystem root),
+#       is "~", or starts with "~/" (the home directory). A "/path", "path" or "./path" form is
+#       project-relative under Claude Code's path anchors and is not judged; a Write(path) entry
+#       is not judged, because Claude Code does not match a file access against it. A deny or ask
+#       rule with the same tool and path in the same .claude/ folder cancels it
+#       (ProjectConfigFacts.OutsideProjectFileAllow). The entry is named in the Reason. AGCFG-027.
 #   repo_claude_settings_local_committed: true | false
 #       A .claude/settings.local.json is in the scanned tree and no .gitignore from the
 #       scan root down to its folder ignores it (last matching pattern wins). Global

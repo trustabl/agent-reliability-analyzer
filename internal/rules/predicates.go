@@ -2294,6 +2294,8 @@ func mcpCodePredicates(e MatchExpr) []mcpCodePredicate {
 		{e.RepoMCPServerInstallsPackageFromInput, models.MCPCodePkgInstallSpec},
 		{e.RepoTLSVerifyOffInCertHandler, models.MCPCodeTLSVerifyOffInCertHandler},
 		{e.RepoMCPResultErrorDropped, models.MCPCodeResultErrorDropped},
+		{e.RepoMCPListenWithoutHost, models.MCPCodeListenWithoutHost},
+		{e.RepoJWTIssuerFromToken, models.MCPCodeJWTIssuerFromToken},
 		{e.RepoHTTPHostOnlyLocalGate, models.MCPCodeHostOnlyLocalGate},
 		{e.RepoAllowlistHelperSkipsMissingID, models.MCPCodeAllowlistSkipsMissingID},
 		{e.RepoOpenlitGuardFailsOpen, models.MCPCodeOpenlitGuardFailsOpen},
