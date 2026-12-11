@@ -14,9 +14,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
           cache: true
@@ -36,7 +36,7 @@ jobs:
     # See CLAUDE.md "Two-repo rule model".
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # A coordinated rules change ships as paired PRs (one here, one in
       # agent-reliability-rules). To let this PR's fixture validate against the matching
@@ -56,7 +56,7 @@ jobs:
           fi
 
       - name: Checkout agent-reliability-rules
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: trustabl/agent-reliability-rules
           ref: ${{ steps.rulesref.outputs.ref }}
