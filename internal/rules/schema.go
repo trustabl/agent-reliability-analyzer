@@ -222,6 +222,8 @@ type MatchExpr struct {
 	RepoAgentServerAllowsAnyOrigin         *bool `yaml:"repo_agent_server_allows_any_origin,omitempty"`
 	RepoAgentServerExposedWithoutKey       *bool `yaml:"repo_agent_server_exposed_without_key,omitempty"`
 	RepoSettingsAllowUnscopedGrant         *bool `yaml:"repo_settings_allow_unscoped_grant,omitempty"`
+	// RepoSettingsAllowOutsideProjectPath: static batch 13 (schema 59), AGCFG-027.
+	RepoSettingsAllowOutsideProjectPath    *bool `yaml:"repo_settings_allow_outside_project_path,omitempty"`
 	RepoClaudeSettingsLocalCommitted       *bool `yaml:"repo_claude_settings_local_committed,omitempty"`
 	RepoMCPConfigLaunchesDeprecatedPackage *bool `yaml:"repo_mcp_config_launches_deprecated_package,omitempty"`
 	RepoMCPHardcodedCredential             *bool `yaml:"repo_mcp_hardcoded_credential,omitempty"`

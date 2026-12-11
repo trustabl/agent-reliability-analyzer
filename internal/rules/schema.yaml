@@ -1317,6 +1317,14 @@ rules:
 #       Write or their (*) form, or a whole-server mcp__server or mcp__server__* entry. A
 #       deny or ask rule of the same shape in the same .claude/ folder cancels it
 #       (ProjectConfigFacts.UnscopedAllow). The entry is named in the Reason. AGCFG-017.
+#   repo_settings_allow_outside_project_path: true | false
+#       Schema 59. A permissions.allow entry of .claude/settings.json or settings.local.json is a
+#       Read or Edit rule whose path starts with "//" (an absolute path from the filesystem root),
+#       is "~", or starts with "~/" (the home directory). A "/path", "path" or "./path" form is
+#       project-relative under Claude Code's path anchors and is not judged; a Write(path) entry
+#       is not judged, because Claude Code does not match a file access against it. A deny or ask
+#       rule with the same tool and path in the same .claude/ folder cancels it
+#       (ProjectConfigFacts.OutsideProjectFileAllow). The entry is named in the Reason. AGCFG-027.
 #   repo_claude_settings_local_committed: true | false
 #       A .claude/settings.local.json is in the scanned tree and no .gitignore from the
 #       scan root down to its folder ignores it (last matching pattern wins). Global

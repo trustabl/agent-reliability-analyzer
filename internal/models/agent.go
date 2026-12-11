@@ -528,6 +528,11 @@ type ProjectConfigFacts struct {
 	// mcp__ entry, not cancelled by a deny or ask rule of the same shape in the
 	// same .claude/ folder. AGCFG-017 reads this list.
 	UnscopedAllow []ConfigHit `json:"unscoped_allow,omitempty"`
+	// OutsideProjectFileAllow is a permissions.allow entry in .claude/settings*.json for Read or Edit
+	// whose path is anchored outside the project: a "//" absolute path, "~" or a "~/" home path. A
+	// deny or ask rule with the same tool and path in the same .claude/ folder cancels it. AGCFG-027
+	// reads this list.
+	OutsideProjectFileAllow []ConfigHit `json:"outside_project_file_allow,omitempty"`
 	// LocalSettingsCommitted is a .claude/settings.local.json in the scanned tree
 	// that no .gitignore in the tree ignores. AGCFG-018 reads this list.
 	LocalSettingsCommitted []ConfigHit `json:"local_settings_committed,omitempty"`

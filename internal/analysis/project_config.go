@@ -96,6 +96,8 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.SandboxCredentialReopen = sandboxCredentialReopenHits(manifest)
 	f.HTTPHookOutsideSandboxAllowlist = httpHookOutsideAllowlistHits(manifest)
 	f.AIOSandboxPublished = aioSandboxPublishedHits(manifest)
+	// AGCFG-027 (static batch 13).
+	f.OutsideProjectFileAllow = outsideProjectFileAllowHits(manifest.RepoRoot, claude)
 
 	for _, c := range manifest.Components {
 		switch c.Kind {
@@ -159,6 +161,7 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.SandboxCredentialReopen = sortHits(f.SandboxCredentialReopen)
 	f.HTTPHookOutsideSandboxAllowlist = sortHits(f.HTTPHookOutsideSandboxAllowlist)
 	f.AIOSandboxPublished = sortHits(f.AIOSandboxPublished)
+	f.OutsideProjectFileAllow = sortHits(f.OutsideProjectFileAllow)
 	return f
 }
 
