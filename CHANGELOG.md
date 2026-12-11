@@ -6,7 +6,19 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-Rule schema 41 → 60 (`rules.SupportedSchemaVersion`; 42 to 59 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11, 58 is static batch 12, 59 is static batch 13, 60 is static batch 14). The rules fixture
+## [0.1.19] - 2026-12-12
+
+This section also holds the changes that shipped in 0.1.17 (2026-12-01) and 0.1.18 (2026-12-07),
+which were released without sections of their own. Against 0.1.18, this release moves rule schema
+54 → 60 and the rules it evaluates from 460 to 479 (+19). Worth knowing when upgrading:
+
+- A Strands Agents repo now reports META-001 (unaudited SDK) instead of a clean result. No Strands
+  rule pack ships yet.
+- A smolagents repo is no longer reported as the Claude Agent SDK, so the Claude rules that fired
+  on it are gone.
+- `ScanID` changes for the same repo, as with every schema bump.
+
+Across the whole section: Rule schema 41 → 60 (`rules.SupportedSchemaVersion`; 42 to 59 are merged from main, 55 is static batch 10, 56 is AGCFG-024, 57 is static batch 11, 58 is static batch 12, 59 is static batch 13, 60 is static batch 14). The rules fixture
 goes from 389 to 479 rules (OBS-013..014, AGSRV-001..002, LC-118, CCMD-001..003, MCP-036/037/203, the nine static batch 3 rules, the static batch 1 rules, the thirteen static batch 2 rules and the five static batch 4 rules and the four static batch 5 rules, the seven static batch 6 rules, the six static batch 8 rules, the seven static batch 7 rules, the two static batch 9 rules and the three static batch 10 rules, AGCFG-024, the three static batch 11 rules the six static batch 12 rules, AGCFG-027 and the five static batch 14 rules below). `ScanID` changes, as with every
 schema bump, because it folds the engine's supported schema version. Engines without schema 60
 skip the new rules and report a degraded scan ("rules skipped", META-005) until they are
