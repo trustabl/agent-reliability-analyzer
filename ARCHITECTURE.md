@@ -1285,8 +1285,16 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   same-file `const`s (`tsModuleConsts` / `resolveTSConst`) and string, substitution-free template and
   `+`-chained literals (`tsMCPLiteralText`). A description that is present but computed sets the
   `description_computed` fact (`has_docstring` true, `description_length_lt` false). Not extracted
-  (gaps): low-level `Server` + `setRequestHandler` tools, registrations built in loops from data,
-  and non-SDK wrappers such as `addTool`.
+  (gaps): registrations built in loops from data and non-SDK wrappers such as `addTool`.
+  Low-level `Server` tools (`ts_mcp_lowlevel.go`, called from the same per-file pass): a
+  `setRequestHandler` for tools/list (`ListToolsRequestSchema` or `'tools/list'`) on a receiver
+  bound by `new Server(...)` (`const s`, `this.server`, typed parameter, or `.server` of an
+  `McpServer`) yields a `ToolDef` per object in the returned `tools` array (handler-local
+  constants first, then file constants). The tools/call handler is searched for the name
+  dispatch (`switch`, `if (name === "x") ... else if`, or `handlers[name]` on an object literal);
+  the matching branch plus, one hop, the same-file `this.method` / function it calls feed
+  `tsHandlerFacts`, and a dispatch inside a `try` with `catch` sets `try_catch`. An unmatched
+  name gets no handler facts; a non-literal list yields no tools.
 - **DiscoverMCPCode** (`mcp_code.go`) — the facts behind MCP-204 to MCP-210, over the Python and TS/JS parsed
   files (test paths skipped via `pathclass`; comments blanked before any credit search). Each pass reads one file
   that imports an MCP package and records a site as an `MCPCodeFact` of one kind: `startsWith` containment with a

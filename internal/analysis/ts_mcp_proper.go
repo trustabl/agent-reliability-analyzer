@@ -21,8 +21,8 @@ var tsMCPSDKModules = []string{
 
 // tsMCPServerClasses are the constructors whose instances expose the tool
 // registration methods. McpServer is the high-level API; Server is the
-// low-level one (tools there are returned from a ListTools handler, not named
-// at a call site, so we only use it to mark a server var as a receiver).
+// low-level one, whose tools are returned from a tools/list handler and are
+// read by discoverTSMCPLowLevelInFile (ts_mcp_lowlevel.go).
 var tsMCPServerClasses = map[string]bool{"McpServer": true, "Server": true}
 
 // DiscoverTSMCPProper walks each parsed TS file and emits a ToolDef per MCP
@@ -103,10 +103,12 @@ func discoverTSMCPProperInFile(pf ParsedFile) []models.ToolDef {
 		}
 		return true
 	})
-	if len(serverVars) == 0 {
-		return nil
-	}
 	consts := tsModuleConsts(pf)
+	// Low-level Server: tools listed by a tools/list handler, dispatched by a tools/call handler.
+	lowLevel := discoverTSMCPLowLevelInFile(pf, aliases, consts)
+	if len(serverVars) == 0 {
+		return lowLevel
+	}
 
 	// Pass 2: member calls <serverVar>.registerTool(...) / .tool(...).
 	var out []models.ToolDef
@@ -135,7 +137,7 @@ func discoverTSMCPProperInFile(pf ParsedFile) []models.ToolDef {
 		}
 		return true
 	})
-	return out
+	return append(out, lowLevel...)
 }
 
 func extractTSMCPTool(call *sitter.Node, method string, pf ParsedFile, consts map[string]*sitter.Node) (models.ToolDef, bool) {

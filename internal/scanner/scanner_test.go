@@ -2897,3 +2897,38 @@ func TestScan_TSMCPDiscoveryFixture(t *testing.T) {
 		t.Errorf("MCP-037 findings = %v, want one each on v2_server.ts and helper_tools.ts only", got)
 	}
 }
+
+// End to end: low-level Server tools (tools/list array, tools/call dispatched by switch or by
+// if/else after destructuring) are discovered, so MCP-037 fires on the hidden character in one
+// tool description per top-level file; safe/ is silent, and not_a_server.ts yields no tool.
+func TestScan_TSMCPLowLevelFixture(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	target := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "corpus", "ts-mcp-lowlevel-fixture")
+	res, err := scanner.Run(scanner.Config{Target: target, RulesFS: rulesFixture(t)})
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	tools := map[string]bool{}
+	for _, tl := range res.Tools {
+		tools[tl.FilePath+":"+tl.Name] = true
+	}
+	want := []string{"switch_server.ts:lookup", "switch_server.ts:purge", "if_server.ts:ping", "if_server.ts:echo",
+		"safe/switch_server.ts:lookup", "safe/switch_server.ts:purge", "safe/if_server.ts:ping", "safe/if_server.ts:echo"}
+	for _, w := range want {
+		if !tools[w] {
+			t.Errorf("tool %s not discovered; got %v", w, tools)
+		}
+	}
+	if len(tools) != len(want) {
+		t.Errorf("discovered %d tools, want %d (not_a_server.ts must yield none): %v", len(tools), len(want), tools)
+	}
+	got := map[string]int{}
+	for _, f := range res.Findings {
+		if f.RuleID == "MCP-037" {
+			got[f.FilePath]++
+		}
+	}
+	if got["switch_server.ts"] != 1 || got["if_server.ts"] != 1 || len(got) != 2 {
+		t.Errorf("MCP-037 findings = %v, want one each on switch_server.ts and if_server.ts only", got)
+	}
+}
