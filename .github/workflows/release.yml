@@ -40,7 +40,7 @@ jobs:
           version: 0.16.0    # pinned; matches the version validated locally
       - name: Resolve macOS SDK path
         run: echo "SDK_PATH=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
-      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: "v2.16.0"
           args: release --clean
