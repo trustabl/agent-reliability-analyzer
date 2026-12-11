@@ -92,6 +92,10 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.ClientEndpointOverride = clientEndpointHits(manifest.RepoRoot)
 	f.GuidanceUnenforced = guidanceUnenforcedHits(manifest.RepoRoot, f.GuidanceSentences, claude)
 
+	// AGCFG-028 / AGCFG-029 / AGSRV-005 (static batch 14).
+	f.SandboxCredentialReopen = sandboxCredentialReopenHits(manifest)
+	f.HTTPHookOutsideSandboxAllowlist = httpHookOutsideAllowlistHits(manifest)
+	f.AIOSandboxPublished = aioSandboxPublishedHits(manifest)
 	// AGCFG-027 (static batch 13).
 	f.OutsideProjectFileAllow = outsideProjectFileAllowHits(manifest.RepoRoot, claude)
 
@@ -154,6 +158,9 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.AgentServerNoKey = sortHits(f.AgentServerNoKey)
 	f.ClientEndpointOverride = sortHits(f.ClientEndpointOverride)
 	f.GuidanceUnenforced = sortHits(f.GuidanceUnenforced)
+	f.SandboxCredentialReopen = sortHits(f.SandboxCredentialReopen)
+	f.HTTPHookOutsideSandboxAllowlist = sortHits(f.HTTPHookOutsideSandboxAllowlist)
+	f.AIOSandboxPublished = sortHits(f.AIOSandboxPublished)
 	f.OutsideProjectFileAllow = sortHits(f.OutsideProjectFileAllow)
 	return f
 }

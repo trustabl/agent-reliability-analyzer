@@ -302,6 +302,12 @@ func configHitLocation(m MatchExpr, pc models.ProjectConfigFacts) (string, int) 
 		hits = pc.ClientEndpointOverride
 	case m.RepoGuidanceProhibitionUnenforced != nil:
 		hits = pc.GuidanceUnenforced
+	case m.RepoSettingsReopensCredentialLocation != nil:
+		hits = pc.SandboxCredentialReopen
+	case m.RepoSettingsHTTPHookOutsideSandbox != nil:
+		hits = pc.HTTPHookOutsideSandboxAllowlist
+	case m.RepoAIOSandboxPublishedOnAllHosts != nil:
+		hits = pc.AIOSandboxPublished
 	case m.RepoSettingsAllowAllBash != nil:
 		hits = pc.AllowAllBash
 	case m.RepoScriptRunsAgentCliWithBypassFlag != nil:

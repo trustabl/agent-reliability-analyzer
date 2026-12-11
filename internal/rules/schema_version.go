@@ -151,4 +151,10 @@ package rules
 // Schema 59 adds the repo_settings_allow_outside_project_path predicate (repo scope, reads
 // ProjectConfigFacts.OutsideProjectFileAllow): a committed Read or Edit allow entry anchored at "//"
 // or "~" (AGCFG-027, static batch 13). A binary below 59 skips the rule with META-005.
-const SupportedSchemaVersion = 59
+//
+// Schema 60 adds five predicates (static batch 14): repo_settings_reopens_credential_location,
+// repo_settings_http_hook_outside_sandbox and repo_aio_sandbox_published_on_all_hosts (repo scope,
+// ProjectConfigFacts) and repo_mcp_listen_without_host and repo_jwt_issuer_from_token (repo scope,
+// MCPCodeFact kinds). Schema 59 (static batch 13) comes first. A binary below 60 skips the
+// rules that use them with META-005.
+const SupportedSchemaVersion = 60

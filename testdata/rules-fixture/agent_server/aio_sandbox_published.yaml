@@ -1,0 +1,42 @@
+policy:
+  id: agent_server_aio_sandbox_published
+  name: AIO Sandbox published on all host interfaces
+  category: agent_server
+  description: >
+    Repo-scoped rule for a committed Docker Compose service or docker run command that runs the AIO
+    Sandbox image and publishes its port 8080 on all host interfaces. The pack loads for each scan,
+    because the files it reads have no SDK import; the rule's own predicate does the gating. Fires
+    once per scan, attributed to the first offending service or line.
+
+rules:
+  - id: AGSRV-005
+    title: AIO Sandbox container publishes port 8080 on all host interfaces
+    severity: high
+    confidence: 0.5
+    applies_to:
+      - agent_server
+    scope: repo
+    match:
+      repo_aio_sandbox_published_on_all_hosts: true
+    explanation: >
+      A committed Docker Compose service, or a docker run command in a Dockerfile, shell script or
+      Makefile, runs ghcr.io/agent-infra/sandbox (or the all-in-one-sandbox mirror image) and
+      publishes container port 8080 without a loopback host address. The VulnCheck advisory for
+      CVE-2026-147579 (GitHub advisory GHSA-phf3-hfc9-3jh6, published 2026-12-08) says AIO Sandbox
+      through 1.11.0 has an authentication bypass because "the nginx static-file exemption regex
+      matches $request_uri including the query string", and that attackers can append ?x=.json to
+      protected GET endpoints such as /v1/file/download and /v1/shell/ws "to read arbitrary files and
+      obtain a gem user shell with passwordless sudo to root". The advisory lists no fixed version.
+      The project README binds its own examples to 127.0.0.1 and states that the sandbox listens on
+      0.0.0.0 inside the container, so the publish address decides who can reach the API-key gateway.
+      Limits of this check: it matches the image path in a compose service or in a docker run
+      command, and a service built from a local or renamed image is not judged. The container port
+      8080 alone is read; a host network mode, a Kubernetes Service, an Ingress and a port mapping whose
+      host address is a variable are not judged. A service with the API key set still matches,
+      because the advisory describes a bypass of that key. Firewalls and networks outside the repo
+      are not seen. An image tag after a vendor fix is a version question outside this check.
+    fix: >
+      Publish the port on loopback, for example 127.0.0.1:8080:8080, and put an authenticating
+      reverse proxy in front for any remote access, as the project README advises. Keep a
+      SANDBOX_API_KEY set as an extra layer, and move off an image tag through 1.11.0 once the vendor
+      publishes a fix.

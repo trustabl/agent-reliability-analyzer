@@ -259,6 +259,15 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoGuidanceProhibitionUnenforced != nil && (len(inv.ProjectConfig.GuidanceUnenforced) > 0) != *e.RepoGuidanceProhibitionUnenforced {
 		return false
 	}
+	if e.RepoSettingsReopensCredentialLocation != nil && (len(inv.ProjectConfig.SandboxCredentialReopen) > 0) != *e.RepoSettingsReopensCredentialLocation {
+		return false
+	}
+	if e.RepoSettingsHTTPHookOutsideSandbox != nil && (len(inv.ProjectConfig.HTTPHookOutsideSandboxAllowlist) > 0) != *e.RepoSettingsHTTPHookOutsideSandbox {
+		return false
+	}
+	if e.RepoAIOSandboxPublishedOnAllHosts != nil && (len(inv.ProjectConfig.AIOSandboxPublished) > 0) != *e.RepoAIOSandboxPublishedOnAllHosts {
+		return false
+	}
 	if e.RepoSettingsAllowAllBash != nil && (len(inv.ProjectConfig.AllowAllBash) > 0) != *e.RepoSettingsAllowAllBash {
 		return false
 	}
@@ -849,6 +858,11 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_mcp_result_error_dropped":                    true,
 		"repo_agent_config_overrides_model_endpoint":       true,
 		"repo_guidance_prohibition_unenforced":             true,
+		"repo_settings_reopens_credential_location":        true,
+		"repo_settings_http_hook_outside_sandbox":          true,
+		"repo_aio_sandbox_published_on_all_hosts":          true,
+		"repo_mcp_listen_without_host":                     true,
+		"repo_jwt_issuer_from_token":                       true,
 		"repo_http_host_only_local_gate":                   true,
 		"repo_allowlist_helper_skips_missing_id":           true,
 		"repo_openlit_guard_fails_open":                    true,
@@ -1015,6 +1029,11 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoMCPResultErrorDropped != nil, "repo_mcp_result_error_dropped")
 	add(e.RepoAgentConfigOverridesModelEndpoint != nil, "repo_agent_config_overrides_model_endpoint")
 	add(e.RepoGuidanceProhibitionUnenforced != nil, "repo_guidance_prohibition_unenforced")
+	add(e.RepoSettingsReopensCredentialLocation != nil, "repo_settings_reopens_credential_location")
+	add(e.RepoSettingsHTTPHookOutsideSandbox != nil, "repo_settings_http_hook_outside_sandbox")
+	add(e.RepoAIOSandboxPublishedOnAllHosts != nil, "repo_aio_sandbox_published_on_all_hosts")
+	add(e.RepoMCPListenWithoutHost != nil, "repo_mcp_listen_without_host")
+	add(e.RepoJWTIssuerFromToken != nil, "repo_jwt_issuer_from_token")
 	add(e.RepoHTTPHostOnlyLocalGate != nil, "repo_http_host_only_local_gate")
 	add(e.RepoAllowlistHelperSkipsMissingID != nil, "repo_allowlist_helper_skips_missing_id")
 	add(e.RepoOpenlitGuardFailsOpen != nil, "repo_openlit_guard_fails_open")
