@@ -1,0 +1,4 @@
+# Test fixtures intentionally contain sample secrets and shell/eval patterns
+# (they exercise Trustabl's own detection rules). They are not shipped code.
+[scanner]
+ignore_paths = ["testdata/*", "*_test.go", "distributions/*"]
