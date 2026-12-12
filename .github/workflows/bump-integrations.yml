@@ -22,10 +22,13 @@
 # (Actions: read and write) in the repositories listed below. Until it exists
 # the workflow skips with a notice, so a release never fails over it.
 #
-# Not covered, because they live outside GitHub: the GitLab component
-# (gitlab.com/trustabl-ai/components, templates/scan.yml) and the Bitbucket
-# pipe (bitbucket.org/hoolisoftware/trustabl-pipe, then the official-pipes
-# catalog). Bump those by hand.
+# Not listed, because they default to `latest` and have no pin to bump: the
+# GitHub Actions (trustabl-action, trustabl-forge-action), trustabl-aws,
+# trustabl-azure-devops, the GitLab component and the Bitbucket pipe. The
+# release gate in release.yml runs each of them against the new tag before
+# that tag becomes the latest release.
+#
+# release.yml calls this only after its `promote` job, i.e. after the gate.
 name: bump-integrations
 
 on:
@@ -99,11 +102,7 @@ jobs:
           - code-execution-agent-reliability-skills
           - pydantic-ai-agent-reliability-skills
           - pydantic-ai-tool
-          - trustabl-action
-          - trustabl-aws
-          - trustabl-azure-devops
           - trustabl-cursor
-          - trustabl-forge-action
           - trustabl-vscode
     steps:
       - name: Start engine-bump in trustabl/${{ matrix.repo }}

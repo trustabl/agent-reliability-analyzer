@@ -16,11 +16,24 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
+  # Release gate. Integrations resolve "latest" at run time through
+  # github.com/trustabl/<repo>/releases/latest, which skips pre-releases and
+  # drafts. So a tag is published as a PRE-RELEASE first, every integration is
+  # tested against that exact tag, and only then does `promote` make it the
+  # latest release. If any gate fails, nothing is promoted and nothing else
+  # ships (no Homebrew/Scoop update, no Docker :latest, no Snap, no integration
+  # bumps). See docs/RELEASING.md.
+  #
+  #   release -> gate-* (parallel) -> promote -> publish-taps, docker, snap,
+  #                                              bump-integrations
+
   # All five binaries (darwin/linux/windows) are built in ONE goreleaser run on
   # a macOS runner: darwin compiles natively against the runner SDK, while
   # linux + windows cross-compile via zig. A single machine means no split/merge
   # (which OSS goreleaser can't do), so goreleaser handles archives, checksums,
-  # the Homebrew formula, the Scoop manifest, and the GitHub release directly.
+  # and the GitHub release (as a pre-release). It still writes the Homebrew
+  # formula and Scoop manifest, but does not push them: publish-taps does that
+  # after the gate.
   release:
     runs-on: macos-latest
     permissions:
@@ -60,6 +73,171 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/checksums.txt
+      # The formula and manifest goreleaser wrote (it does not push them: see
+      # skip_upload in .goreleaser.yaml). publish-taps pushes them after the gate.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tap-files
+          path: |
+            dist/homebrew
+            dist/scoop
+          if-no-files-found: error
+
+  # Gate: the binaries themselves. Every archive is downloaded from the public
+  # release URL (no token, as a user would), checked against checksums.txt, and
+  # the one for this runner is run on the sample agent repo.
+  gate-assets:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: |
+            scripts/release-gate.sh
+            testdata/deterministic-fixture
+      - shell: bash
+        run: bash scripts/release-gate.sh assets "$GITHUB_REF_NAME" testdata/deterministic-fixture
+
+  # Gate: the GitHub Action, run from its main branch with version = this tag.
+  # The fixture has findings, so the action's own gate fails its step; that
+  # step is allowed to fail and its outputs are checked instead (exit code 1,
+  # findings, JSON and SARIF files). The action verifies the checksum itself and
+  # throws on a mismatch, which leaves these outputs empty.
+  gate-action:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: testdata/deterministic-fixture
+      - id: scan
+        uses: trustabl/trustabl-action@main
+        continue-on-error: true
+        with:
+          target: testdata/deterministic-fixture
+          version: ${{ github.ref_name }}
+          upload-sarif: "false"
+          upload-artifact: "false"
+          comment-on-pr: "false"
+      - name: Check the result
+        env:
+          EXIT_CODE: ${{ steps.scan.outputs.exit-code }}
+          FINDINGS: ${{ steps.scan.outputs.findings-count }}
+        run: |
+          [ "$EXIT_CODE" = 1 ] || { echo "::error::trustabl-action: exit-code is '$EXIT_CODE', expected 1"; exit 1; }
+          [ "${FINDINGS:-0}" -ge 1 ] || { echo "::error::trustabl-action: no findings"; exit 1; }
+          jq -e '(.findings | length) >= 1' trustabl.json >/dev/null
+          jq -e '(.runs[0].results | length) >= 1' trustabl.sarif >/dev/null
+          trustabl version | grep -F "${GITHUB_REF_NAME#v}"
+
+  # Gate: Trustabl Forge action, same idea. It runs `trustabl forge` on the
+  # fixture and checks the checksum of the download itself (set -e).
+  gate-forge-action:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: testdata/deterministic-fixture
+      - id: forge
+        uses: trustabl/trustabl-forge-action@main
+        with:
+          path: testdata/deterministic-fixture
+          version: ${{ github.ref_name }}
+          output: ${{ runner.temp }}/forge/SKILL.md
+      - name: Check the result
+        env:
+          SKILL: ${{ steps.forge.outputs.skill-path }}
+          SDKS: ${{ steps.forge.outputs.sdks }}
+        run: |
+          [ -s "$SKILL" ] || { echo "::error::trustabl-forge-action wrote no skill"; exit 1; }
+          [ -n "$SDKS" ] || { echo "::error::trustabl-forge-action found no SDKs"; exit 1; }
+          grep -q '^name: trustabl-pre-coding' "$SKILL"
+          "$RUNNER_TOOL_CACHE/trustabl/${GITHUB_REF_NAME#v}/trustabl" version | grep -F "${GITHUB_REF_NAME#v}"
+
+  # Gate: the script-based integrations (AWS, Bitbucket pipe, GitLab component,
+  # Azure DevOps task). scripts/release-gate.sh fetches each one from its main
+  # branch and runs it with VERSION=<this tag> against the fixture.
+  gate-scripts:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [aws, bitbucket, gitlab, azure]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: |
+            scripts/release-gate.sh
+            testdata/deterministic-fixture
+      - run: bash scripts/release-gate.sh "${{ matrix.check }}" "$GITHUB_REF_NAME" testdata/deterministic-fixture
+
+  # Promote: only runs when every gate passed. Flips the pre-release to a full
+  # release and marks it latest, which is the moment /releases/latest moves.
+  # A pre-release tag (vX.Y.Z-rc.N) stays a pre-release.
+  promote:
+    needs: [release, gate-assets, gate-action, gate-forge-action, gate-scripts]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Make ${{ github.ref_name }} the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-*) echo "::notice::$GITHUB_REF_NAME is a pre-release; it passed the gate and stays a pre-release."; exit 0 ;;
+          esac
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .id)
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F prerelease=false -F draft=false -f make_latest=true >/dev/null
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [ "$latest" = "$GITHUB_REF_NAME" ] || { echo "::error::latest release is $latest, expected $GITHUB_REF_NAME"; exit 1; }
+          echo "$GITHUB_REF_NAME is the latest release."
+
+  # Homebrew formula and Scoop manifest goreleaser generated, pushed to the tap
+  # and bucket the way goreleaser does (same author, same message). Final
+  # releases only, as `skip_upload: auto` used to decide. A separate job so a
+  # tap failure can be re-run on its own without touching the release.
+  publish-taps:
+    needs: promote
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tap-files
+          path: tap-files
+      - name: Push the formula and manifest
+        env:
+          TAP_PAT: ${{ secrets.TAP_PAT }}
+        run: |
+          push() { # <repo> <generated file> <path in repo> <commit subject>
+            git clone --quiet "https://x-access-token:${TAP_PAT}@github.com/trustabl/$1.git" "$RUNNER_TEMP/$1"
+            cp "$(find tap-files -name "$2" | head -1)" "$RUNNER_TEMP/$1/$3"
+            cd "$RUNNER_TEMP/$1"
+            git config user.name goreleaserbot
+            git config user.email bot@goreleaser.com
+            git add "$3"
+            if git diff --cached --quiet; then echo "$1 is already up to date."; else git commit --quiet -m "$4" && git push --quiet; fi
+            cd - >/dev/null
+          }
+          push homebrew-tap trustabl.rb trustabl.rb "Brew formula update for trustabl version $GITHUB_REF_NAME"
+          push scoop-bucket trustabl.json trustabl.json "Scoop update for trustabl version $GITHUB_REF_NAME"
 
   # Snap Store (snap name "trustabl"). Packs the released linux archive, after
   # checking it against checksums.txt, so the snap is the exact attested
@@ -67,7 +245,7 @@ jobs:
   # SNAPCRAFT_STORE_CREDENTIALS secret exists, so a release never fails
   # because the store is not set up. Pre-releases go to the edge channel.
   snap:
-    needs: release
+    needs: promote
     strategy:
       matrix:
         include:
@@ -118,10 +296,10 @@ jobs:
   # Docker is built separately on Linux: macOS runners can't run Docker, and the
   # image is linux-only anyway. This job builds the two static linux binaries
   # with zig and assembles a multi-arch image with buildx (the Dockerfile copies
-  # the per-arch binary via $TARGETPLATFORM). Runs only after the release job so
-  # a failed release never publishes an image.
+  # the per-arch binary via $TARGETPLATFORM). Runs only after promote, so an
+  # image (and its :latest tag) never ships from a release that failed the gate.
   docker:
-    needs: release
+    needs: promote
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -199,7 +377,7 @@ jobs:
   # GITHUB_TOKEN does not fire `release: published` for other workflows.
   # Skipped with a notice until the INTEGRATIONS_BUMP_TOKEN secret exists.
   bump-integrations:
-    needs: release
+    needs: promote
     if: ${{ !contains(github.ref_name, '-') }}
     permissions:
       contents: read
