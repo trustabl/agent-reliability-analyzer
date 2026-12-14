@@ -1,0 +1,49 @@
+policy:
+  id: agent_config_hook_script_missing
+  name: Guard hook that names a script missing from the repo, or a Codex matcher that lists tools with a comma
+  category: agent_config
+  description: >
+    Repo-scoped rule for a PreToolUse or PermissionRequest command hook, in a committed Claude Code
+    settings file or in .codex/hooks.json, that runs a repo-relative script that is not in the repo,
+    and for a Codex hook matcher that holds a comma. The pack loads for each scan, so the rule's own
+    predicate does the gating. Fires once per scan, attributed to the first offending hook.
+
+rules:
+  - id: AGCFG-031
+    title: Guard hook runs a script that is not in the repo, or a Codex matcher lists tools with a comma
+    severity: high
+    confidence: 0.4
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_hook_script_missing_or_matcher_comma: true
+    explanation: >
+      Two shapes make a committed guard hook do nothing. First, a PreToolUse or PermissionRequest
+      command hook names a repo-relative script (a ${CLAUDE_PROJECT_DIR} path, ./ or a path with a
+      directory part, run directly or after node, python, bash or a similar interpreter) and no such
+      file is in the repo. For Claude Code the hooks page says a command hook "fails to start, for
+      example because the script or executable doesn't exist", that a policy hook with a wrong path
+      or a crashing script lets all calls through, and that "Without onFailure set, the same
+      missing script is a non-blocking error and ls runs". The Claude Code script check is silent when
+      onFailure is "block", because the call is then refused loudly. Second, a matcher in
+      .codex/hooks.json holds a comma. The Codex hooks page says "The matcher field is a regex
+      string", with examples such as Edit|Write; in a regular expression a comma is a literal
+      character, so "Edit,Write" matches a tool whose name holds that text, and no tool does. The
+      Claude Code hooks page says a comma list is valid in Claude Code, so a Claude Code matcher is
+      not read.
+      Limits of this check: it does one file test against the scanned tree. It is silent for a path
+      that a .gitignore in the tree ignores, a path below dist, build, out, node_modules, target, bin
+      or another build-output folder, and a path that a package.json, Makefile, shell script,
+      Dockerfile, workflow or devcontainer line names together with a command that writes, copies,
+      downloads or builds a file. A script that a setup step makes in a way the scan cannot read, or
+      that a developer installs by hand, can still be reported. A bare program name is looked up on
+      PATH and is not judged; a path with a variable other than the project directory is not
+      judged. The Codex hooks page does not state what Codex does when a hook command cannot start,
+      so the Codex script check rests on the hook having nothing to run. Codex hooks defined in
+      config.toml are not read. A matcher comma inside a character class or a {n,m} repeat is not
+      reported.
+    fix: >
+      Commit the script at the path the hook names, or correct the path. For a Claude Code guard,
+      also set "onFailure": "block" so that a script that goes missing later stops the call. In a
+      Codex matcher, separate tool names with | and not with a comma, for example Edit|Write.

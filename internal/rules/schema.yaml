@@ -1271,6 +1271,31 @@ rules:
 #       Schema 60. A jwtVerify call whose third argument is an object with an issuer property that
 #       reads the iss claim of a name bound in the file to a decode call, or of a decode call directly
 #       (MCPCodeFact kind jwt_issuer_from_token). MCP-232.
+#   repo_settings_guard_hook_fails_open: true | false
+#       Schema 61. A committed Claude Code settings file has a command, http or mcp_tool hook on
+#       PreToolUse or PermissionRequest, not async, whose onFailure is not "block", on a matcher that is
+#       empty, "*" or selects Bash, PowerShell, Write, Edit, MultiEdit or an mcp__ tool, and that
+#       repo_settings_http_hook_outside_sandbox does not already report (ProjectConfigFacts.GuardHookFailsOpen).
+#       AGCFG-030.
+#   repo_hook_script_missing_or_matcher_comma: true | false
+#       Schema 61. A PreToolUse or PermissionRequest command hook in a committed Claude Code settings file
+#       (onFailure not "block", not async) or in .codex/hooks.json runs a repo-relative script (project
+#       directory variable, ./ or a path with a directory part, directly or after node, python, bash and
+#       similar) that is not in the repo, not git-ignored, not under a build-output folder and not named by
+#       a setup line; or a Codex hook matcher on an event that applies it holds a comma outside a
+#       character class and a {n,m} repeat (ProjectConfigFacts.HookScriptBroken). AGCFG-031.
+#   repo_circleci_mcp_remote_without_auth: true | false
+#       Schema 61. A compose service, Kubernetes container, Dockerfile, shell script or Makefile that names
+#       mcp-server-circleci (or a .env beside such a file) sets start to remote and REQUIRE_REQUEST_TOKEN
+#       to false with MCP_BIND_HOST unset or not loopback; a compose service whose ports are all published
+#       on loopback is not read (ProjectConfigFacts.CircleCIMCPNoAuth). AGSRV-006.
+#   repo_claude_otel_content_capture: true | false
+#       Schema 61. A GitHub Actions step that runs claude-code-action, the base action or claude, or a
+#       Python, TypeScript or JavaScript file that imports the Claude Agent SDK and has an env mapping
+#       within 30 lines, sets one of OTEL_LOG_USER_PROMPTS, OTEL_LOG_SYSTEM_PROMPTS, OTEL_LOG_TOOL_DETAILS,
+#       OTEL_LOG_TOOL_CONTENT, OTEL_LOG_RAW_API_BODIES or OTEL_LOG_ASSISTANT_RESPONSES to 1 or true, names an
+#       OTLP exporter and sets CLAUDE_CODE_ENABLE_TELEMETRY (ProjectConfigFacts.ClaudeOtelContentCapture).
+#       OBS-018.
 #   repo_script_runs_agent_cli_with_bypass_flag: true | false
 #       A package.json lifecycle script (preinstall, install, postinstall, prepare), a
 #       .husky hook file line, or a JS/TS process-spawn call (spawn, spawnSync, exec,

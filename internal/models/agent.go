@@ -503,6 +503,21 @@ type ProjectConfigFacts struct {
 	// AIOSandboxPublished is a Docker Compose service or docker run command that runs the AIO Sandbox image
 	// and publishes its port 8080 on all host interfaces. AGSRV-005 reads it.
 	AIOSandboxPublished []ConfigHit `json:"aio_sandbox_published,omitempty"`
+	// GuardHookFailsOpen is a PreToolUse or PermissionRequest hook in a committed Claude Code settings file,
+	// on a matcher that covers a shell, a file-write tool or an MCP tool, with no onFailure of block, that
+	// AGCFG-029 does not report. AGCFG-030 reads it.
+	GuardHookFailsOpen []ConfigHit `json:"guard_hook_fails_open,omitempty"`
+	// HookScriptBroken is a guard hook that runs a repo-relative script that is not in the repo (Claude Code
+	// settings with onFailure not block, or .codex/hooks.json) or a Codex matcher that holds a comma.
+	// AGCFG-031 reads it.
+	HookScriptBroken []ConfigHit `json:"hook_script_broken,omitempty"`
+	// CircleCIMCPNoAuth is a compose service, Kubernetes container, Dockerfile, script or .env that runs the
+	// CircleCI MCP server on the remote transport with REQUIRE_REQUEST_TOKEN false on a non-loopback bind.
+	// AGSRV-006 reads it.
+	CircleCIMCPNoAuth []ConfigHit `json:"circleci_mcp_no_auth,omitempty"`
+	// ClaudeOtelContentCapture is a workflow step that runs Claude Code, or Agent SDK options env, that turns
+	// on an OTEL_LOG_* content variable and names an OTLP exporter. OBS-018 reads it.
+	ClaudeOtelContentCapture []ConfigHit `json:"claude_otel_content_capture,omitempty"`
 	// ScriptAgentBypass is a package.json lifecycle script, a .husky hook line or a
 	// JS/TS process-spawn call that starts claude, gemini, codex, aider or "q chat"
 	// with a flag its vendor documents as turning off approvals or the sandbox. The

@@ -1,0 +1,50 @@
+policy:
+  id: agent_config_guard_hook_fails_open
+  name: Claude Code guard hook that lets the tool call through when it fails
+  category: agent_config
+  description: >
+    Repo-scoped rule for a committed Claude Code settings file that defines a PreToolUse or
+    PermissionRequest hook with no onFailure of block, on a matcher that covers a shell, a file-write
+    tool or an MCP tool. The pack loads for each scan, so the rule's own predicate does the gating.
+    Fires once per scan, attributed to the first offending hook. AGCFG-029 is the narrower case of an
+    http hook whose host the Bash sandbox blocks; a hook AGCFG-029 reports is left out here, so no
+    hook is reported by both.
+
+rules:
+  - id: AGCFG-030
+    title: Claude Code guard hook has no onFailure of block, so a failed hook lets the tool call go ahead
+    severity: medium
+    confidence: 0.35
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_settings_guard_hook_fails_open: true
+    explanation: >
+      A committed Claude Code settings file defines a command, http or mcp_tool hook on PreToolUse or
+      PermissionRequest, the hook is not async, its matcher is empty, "*" or selects Bash,
+      PowerShell, Write, Edit, MultiEdit or an mcp__ tool, and onFailure is unset or "continue". The
+      Claude Code hooks page says: "On most events, when a hook fails or times out, Claude Code still
+      carries out the action." The page adds that a policy hook with a wrong path or a crashing script
+      lets all calls through, and that the fix is to set "onFailure": "block" on a command, http or
+      mcp_tool hook. It adds that a timed-out PreToolUse hook "doesn't block the tool call" and
+      that "Without onFailure set, the same missing script is a non-blocking error". A hook that is
+      meant to deny a call therefore stops denying as soon as its script is moved, crashes or times
+      out.
+      How this rule divides from AGCFG-029: AGCFG-029 reports an http hook on these two events whose
+      host is not in sandbox.network.allowedDomains while the sandbox is on. This rule reports the
+      other hooks, including an http hook that AGCFG-029 does not report. A hook that AGCFG-029
+      reports is not reported again here.
+      Limits of this check: a PreToolUse hook can be a logger or a formatter that is not meant to
+      deny anything, and the file does not say which; this is why confidence is low. It reads one
+      settings file at a time and does not see a hook that managed or user settings add. A prompt or
+      agent hook, an Agent SDK callback hook, a hook with async set to true, and events other than
+      PreToolUse and PermissionRequest are not read. A matcher that is a regular expression is
+      tested against the five tool names with Go's engine, which can differ from JavaScript's. On
+      Windows without Git Bash the hooks page says an unset onFailure on a shell-form guard command
+      can block the action instead, and the repo does not show which machines run it. The hooks page
+      ties onFailure to Claude Code 2.1.295 and later, and to 2.1.328 for mcp_tool hooks.
+    fix: >
+      Set "onFailure": "block" on each hook that enforces policy, and test it by moving the script
+      away and running a command the matcher covers, as the hooks page describes. Leave a logging
+      hook without it.

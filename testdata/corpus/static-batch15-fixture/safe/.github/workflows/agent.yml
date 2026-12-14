@@ -1,0 +1,11 @@
+name: agent
+on: [workflow_dispatch]
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@v1
+        env:
+          CLAUDE_CODE_ENABLE_TELEMETRY: "1"
+          OTEL_LOGS_EXPORTER: otlp
+          OTEL_EXPORTER_OTLP_ENDPOINT: https://collector.example.test

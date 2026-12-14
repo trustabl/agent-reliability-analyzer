@@ -157,4 +157,9 @@ package rules
 // ProjectConfigFacts) and repo_mcp_listen_without_host and repo_jwt_issuer_from_token (repo scope,
 // MCPCodeFact kinds). Schema 59 (static batch 13) comes first. A binary below 60 skips the
 // rules that use them with META-005.
-const SupportedSchemaVersion = 60
+//
+// Schema 61 adds four predicates (static batch 15, repo scope, ProjectConfigFacts):
+// repo_settings_guard_hook_fails_open, repo_hook_script_missing_or_matcher_comma,
+// repo_circleci_mcp_remote_without_auth and repo_claude_otel_content_capture. A binary below 61 skips
+// the rules that use them with META-005.
+const SupportedSchemaVersion = 61
