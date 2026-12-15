@@ -119,6 +119,12 @@ type b14Hook struct {
 	URL       string    `json:"url"`
 	OnFailure string    `json:"onFailure"`
 	Hooks     []b14Hook `json:"hooks"`
+	// Static batch 15 fields, typed any so a malformed value never drops the whole hook block.
+	Matcher        any `json:"matcher"`
+	Command        any `json:"command"`
+	CommandWindows any `json:"commandWindows"`
+	Args           any `json:"args"`
+	Async          any `json:"async"`
 }
 
 // sandboxCredentialReopenHits implements the AGCFG-028 facts.

@@ -1,0 +1,51 @@
+policy:
+  id: agent_server_circleci_mcp_no_auth
+  name: CircleCI MCP server run on the remote transport with request authentication off
+  category: agent_server
+  description: >
+    Repo-scoped rule for a committed Docker Compose file, Kubernetes manifest, Dockerfile, shell
+    script, Makefile or .env that runs @circleci/mcp-server-circleci on the remote HTTP and SSE
+    transport with REQUIRE_REQUEST_TOKEN set to false on a bind address that is not loopback. The
+    pack loads for each scan; the rule's own predicate does the gating. Fires once per scan,
+    attributed to the first offending file.
+
+rules:
+  - id: AGSRV-006
+    title: CircleCI MCP server runs on the remote transport with request tokens off and a non-loopback bind
+    severity: critical
+    confidence: 0.6
+    applies_to:
+      - agent_server
+    scope: repo
+    match:
+      repo_circleci_mcp_remote_without_auth: true
+    explanation: >
+      A committed file runs the CircleCI MCP server (@circleci/mcp-server-circleci or the
+      circleci/mcp-server-circleci image) with start=remote and REQUIRE_REQUEST_TOKEN=false, and
+      MCP_BIND_HOST is unset (the package binds 0.0.0.0 by default), 0.0.0.0, or another address
+      that is not loopback. GitHub advisory GHSA-xv5j-cwgj-22r4 (CVE-2026-95858, published
+      2026-12-11, severity critical, @circleci/mcp-server-circleci >= 0.16.1 and <= 0.19.1, patched
+      in 0.19.2) says the shared-token mode is safe when the port can be reached from a trusted
+      network alone, that a network-adjacent attacker can "invoke tools, including run_pipeline,
+      which accepts arbitrary pipeline YAML, using the server's org PAT", and that the Host and
+      Origin check "validates headers that a non-browser client fully controls". The README of the
+      package says that with request tokens off any caller can act as the server's CIRCLECI_TOKEN
+      identity with no credentials. Version 0.19.2 refuses to start when
+      REQUIRE_REQUEST_TOKEN=false meets a non-loopback bind, unless
+      MCP_ALLOW_UNAUTHENTICATED_NETWORK_ACCESS=true is set; that variable is an acknowledgement and
+      does not add authentication, so a file that sets it is still reported. The check stays
+      useful after an upgrade for that reason.
+      Limits of this check: the package source treats auth as off for the exact string "false" and
+      remote mode for the exact string "remote", and so does this rule. A value that comes from a
+      variable with no default, a secret store or another file is not judged. A compose service whose
+      ports are all published on a loopback address is silent, and a service with no ports key is
+      judged on its environment. A Kubernetes Service, an Ingress, a firewall or a private network
+      is not seen, so a container that sits on a trusted network still matches. A .env file is
+      read when a compose file, Dockerfile or script in its folder names the package. A loopback
+      MCP_BIND_HOST is silent even with the acknowledgement variable set. A package version is not
+      read.
+    fix: >
+      Set REQUIRE_REQUEST_TOKEN=true (the default) so each request carries its own CircleCI token,
+      and remove the server-held CIRCLECI_TOKEN. If shared-token mode is required, publish the port
+      on loopback behind an authenticating proxy, or restrict it to a trusted network, and move to
+      @circleci/mcp-server-circleci 0.19.2 or later.

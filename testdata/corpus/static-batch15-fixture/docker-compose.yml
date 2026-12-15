@@ -1,0 +1,9 @@
+services:
+  circleci-mcp:
+    image: circleci/mcp-server-circleci
+    environment:
+      start: remote
+      REQUIRE_REQUEST_TOKEN: "false"
+      CIRCLECI_TOKEN: ${CIRCLECI_TOKEN}
+    ports:
+      - "8000:8000"

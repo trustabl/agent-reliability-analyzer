@@ -96,6 +96,11 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.SandboxCredentialReopen = sandboxCredentialReopenHits(manifest)
 	f.HTTPHookOutsideSandboxAllowlist = httpHookOutsideAllowlistHits(manifest)
 	f.AIOSandboxPublished = aioSandboxPublishedHits(manifest)
+	// AGCFG-030 / AGCFG-031 / AGSRV-006 / OBS-018 (static batch 15).
+	f.GuardHookFailsOpen = guardHookFailsOpenHits(manifest)
+	f.HookScriptBroken = hookMissingScriptHits(manifest)
+	f.CircleCIMCPNoAuth = circleciUnauthenticatedHits(manifest)
+	f.ClaudeOtelContentCapture = otelContentCaptureHits(manifest)
 	// AGCFG-027 (static batch 13).
 	f.OutsideProjectFileAllow = outsideProjectFileAllowHits(manifest.RepoRoot, claude)
 
@@ -161,6 +166,10 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.SandboxCredentialReopen = sortHits(f.SandboxCredentialReopen)
 	f.HTTPHookOutsideSandboxAllowlist = sortHits(f.HTTPHookOutsideSandboxAllowlist)
 	f.AIOSandboxPublished = sortHits(f.AIOSandboxPublished)
+	f.GuardHookFailsOpen = sortHits(f.GuardHookFailsOpen)
+	f.HookScriptBroken = sortHits(f.HookScriptBroken)
+	f.CircleCIMCPNoAuth = sortHits(f.CircleCIMCPNoAuth)
+	f.ClaudeOtelContentCapture = sortHits(f.ClaudeOtelContentCapture)
 	f.OutsideProjectFileAllow = sortHits(f.OutsideProjectFileAllow)
 	return f
 }

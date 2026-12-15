@@ -268,6 +268,18 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoAIOSandboxPublishedOnAllHosts != nil && (len(inv.ProjectConfig.AIOSandboxPublished) > 0) != *e.RepoAIOSandboxPublishedOnAllHosts {
 		return false
 	}
+	if e.RepoSettingsGuardHookFailsOpen != nil && (len(inv.ProjectConfig.GuardHookFailsOpen) > 0) != *e.RepoSettingsGuardHookFailsOpen {
+		return false
+	}
+	if e.RepoHookScriptMissingOrCommaMatch != nil && (len(inv.ProjectConfig.HookScriptBroken) > 0) != *e.RepoHookScriptMissingOrCommaMatch {
+		return false
+	}
+	if e.RepoCircleCIMCPRemoteWithoutAuth != nil && (len(inv.ProjectConfig.CircleCIMCPNoAuth) > 0) != *e.RepoCircleCIMCPRemoteWithoutAuth {
+		return false
+	}
+	if e.RepoClaudeOtelContentCapture != nil && (len(inv.ProjectConfig.ClaudeOtelContentCapture) > 0) != *e.RepoClaudeOtelContentCapture {
+		return false
+	}
 	if e.RepoSettingsAllowAllBash != nil && (len(inv.ProjectConfig.AllowAllBash) > 0) != *e.RepoSettingsAllowAllBash {
 		return false
 	}
@@ -861,6 +873,10 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_settings_reopens_credential_location":        true,
 		"repo_settings_http_hook_outside_sandbox":          true,
 		"repo_aio_sandbox_published_on_all_hosts":          true,
+		"repo_settings_guard_hook_fails_open":              true,
+		"repo_hook_script_missing_or_matcher_comma":        true,
+		"repo_circleci_mcp_remote_without_auth":            true,
+		"repo_claude_otel_content_capture":                 true,
 		"repo_mcp_listen_without_host":                     true,
 		"repo_jwt_issuer_from_token":                       true,
 		"repo_http_host_only_local_gate":                   true,
@@ -1032,6 +1048,10 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoSettingsReopensCredentialLocation != nil, "repo_settings_reopens_credential_location")
 	add(e.RepoSettingsHTTPHookOutsideSandbox != nil, "repo_settings_http_hook_outside_sandbox")
 	add(e.RepoAIOSandboxPublishedOnAllHosts != nil, "repo_aio_sandbox_published_on_all_hosts")
+	add(e.RepoSettingsGuardHookFailsOpen != nil, "repo_settings_guard_hook_fails_open")
+	add(e.RepoHookScriptMissingOrCommaMatch != nil, "repo_hook_script_missing_or_matcher_comma")
+	add(e.RepoCircleCIMCPRemoteWithoutAuth != nil, "repo_circleci_mcp_remote_without_auth")
+	add(e.RepoClaudeOtelContentCapture != nil, "repo_claude_otel_content_capture")
 	add(e.RepoMCPListenWithoutHost != nil, "repo_mcp_listen_without_host")
 	add(e.RepoJWTIssuerFromToken != nil, "repo_jwt_issuer_from_token")
 	add(e.RepoHTTPHostOnlyLocalGate != nil, "repo_http_host_only_local_gate")

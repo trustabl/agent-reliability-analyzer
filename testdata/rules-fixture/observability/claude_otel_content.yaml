@@ -1,0 +1,50 @@
+policy:
+  id: observability_claude_otel_content
+  name: Claude Code run with OpenTelemetry content capture on in CI or in Agent SDK options
+  category: observability
+  description: >
+    Repo-scoped rule for a GitHub Actions step that runs Claude Code, or Agent SDK options env, that
+    sets an OTEL_LOG_* content variable to 1 or true and names an OTLP exporter. It lists the
+    github_actions and claude_sdk tokens in applies_to; the rule's own predicate does the gating.
+    OBS-003 reads tracing libraries in application code and shares no variable name with this rule.
+    Fires once per scan, attributed to the first offending step or file.
+
+rules:
+  - id: OBS-018
+    title: Claude Code run in CI or through the Agent SDK sends prompts, tool content or API bodies to an OTLP endpoint
+    severity: medium
+    confidence: 0.5
+    applies_to:
+      - github_actions
+      - claude_sdk
+    scope: repo
+    match:
+      repo_claude_otel_content_capture: true
+    explanation: >
+      A GitHub Actions step that runs claude-code-action, its base action or the claude CLI, or the
+      env of Agent SDK options, sets one of OTEL_LOG_USER_PROMPTS, OTEL_LOG_SYSTEM_PROMPTS,
+      OTEL_LOG_TOOL_DETAILS, OTEL_LOG_TOOL_CONTENT, OTEL_LOG_RAW_API_BODIES or
+      OTEL_LOG_ASSISTANT_RESPONSES to 1 or true, names an OTLP exporter (an OTEL_*_EXPORTER of otlp
+      or an OTLP endpoint) and sets CLAUDE_CODE_ENABLE_TELEMETRY. The Claude Code monitoring page
+      describes OTEL_LOG_USER_PROMPTS as "Enable logging of user prompt content (default:
+      disabled)", OTEL_LOG_TOOL_DETAILS as logging of "Bash commands, MCP server and tool names,
+      skill names ... and tool input", and OTEL_LOG_RAW_API_BODIES as emitting "the full Anthropic
+      Messages API request and response JSON", which "can include the entire conversation history".
+      The Claude Code changelog for 2.1.346 adds OTEL_LOG_SYSTEM_PROMPTS, "off by default". In CI the
+      prompt can hold issue or pull request text and the tool content can hold file contents and
+      command output from the runner, so the collector receives that text.
+      Limits of this check: it reads a workflow step's env, the job and workflow env, the claude_env
+      input, assignments in the step's run script and in an earlier step that writes to GITHUB_ENV;
+      and in Python, TypeScript or JavaScript a file that imports the Claude Agent SDK and holds the
+      variables, an env mapping and an exporter within 30 lines of each other, outside test paths.
+      The monitoring page says Claude Code ignores the OpenTelemetry exporter variables in a
+      repository's .claude/settings.json and .claude/settings.local.json, so those files are not
+      read. Values from repository variables, secrets or the runner image are not seen, and a
+      variable set through os.environ or process.env in the parent process is not read. Whether the
+      collector is inside the organization is not visible, so a private collector still matches.
+      OBS-003 covers tracing libraries in application code and reads other variable names.
+    fix: >
+      Leave the OTEL_LOG_* content variables off in CI and in SDK-embedded sessions, or turn on
+      just the ones the collector is approved to hold. If content is needed, send it to a collector
+      the organization controls and set a retention limit, and keep the exporter variables in
+      managed settings or the runner environment rather than in the workflow file.

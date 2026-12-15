@@ -265,8 +265,14 @@ type MatchExpr struct {
 	RepoAIOSandboxPublishedOnAllHosts     *bool `yaml:"repo_aio_sandbox_published_on_all_hosts,omitempty"`
 	RepoMCPListenWithoutHost              *bool `yaml:"repo_mcp_listen_without_host,omitempty"`
 	RepoJWTIssuerFromToken                *bool `yaml:"repo_jwt_issuer_from_token,omitempty"`
-	SkillFileCharsetHazard                *bool `yaml:"skill_file_charset_hazard,omitempty"`
-	ToolUpdateOmissionUnstated            *bool `yaml:"tool_update_omission_unstated,omitempty"`
+
+	// Static batch 15 (schema 61).
+	RepoSettingsGuardHookFailsOpen    *bool `yaml:"repo_settings_guard_hook_fails_open,omitempty"`
+	RepoHookScriptMissingOrCommaMatch *bool `yaml:"repo_hook_script_missing_or_matcher_comma,omitempty"`
+	RepoCircleCIMCPRemoteWithoutAuth  *bool `yaml:"repo_circleci_mcp_remote_without_auth,omitempty"`
+	RepoClaudeOtelContentCapture      *bool `yaml:"repo_claude_otel_content_capture,omitempty"`
+	SkillFileCharsetHazard            *bool `yaml:"skill_file_charset_hazard,omitempty"`
+	ToolUpdateOmissionUnstated        *bool `yaml:"tool_update_omission_unstated,omitempty"`
 	// Static batch 11 (schema 57). Each reads the MCPCodeFact kind of the same meaning.
 	RepoHTTPHostOnlyLocalGate         *bool `yaml:"repo_http_host_only_local_gate,omitempty"`
 	RepoAllowlistHelperSkipsMissingID *bool `yaml:"repo_allowlist_helper_skips_missing_id,omitempty"`

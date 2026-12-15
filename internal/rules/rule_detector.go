@@ -308,6 +308,14 @@ func configHitLocation(m MatchExpr, pc models.ProjectConfigFacts) (string, int) 
 		hits = pc.HTTPHookOutsideSandboxAllowlist
 	case m.RepoAIOSandboxPublishedOnAllHosts != nil:
 		hits = pc.AIOSandboxPublished
+	case m.RepoSettingsGuardHookFailsOpen != nil:
+		hits = pc.GuardHookFailsOpen
+	case m.RepoHookScriptMissingOrCommaMatch != nil:
+		hits = pc.HookScriptBroken
+	case m.RepoCircleCIMCPRemoteWithoutAuth != nil:
+		hits = pc.CircleCIMCPNoAuth
+	case m.RepoClaudeOtelContentCapture != nil:
+		hits = pc.ClaudeOtelContentCapture
 	case m.RepoSettingsAllowAllBash != nil:
 		hits = pc.AllowAllBash
 	case m.RepoScriptRunsAgentCliWithBypassFlag != nil:
