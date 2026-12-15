@@ -94,16 +94,9 @@ jobs:
         # Every trustabl repository whose engine-bump workflow moves an analyzer
         # pin. Add a repository here when it gets one.
         repo:
-          - agent-dashboard
           - agent-reliability-skills
-          - ai-sdk-tool
-          - claude-plugin
-          - code-execution-agent-reliability-analyzer
-          - code-execution-agent-reliability-skills
           - pydantic-ai-agent-reliability-skills
-          - pydantic-ai-tool
           - trustabl-cursor
-          - trustabl-vscode
     steps:
       - name: Start engine-bump in trustabl/${{ matrix.repo }}
         env:
