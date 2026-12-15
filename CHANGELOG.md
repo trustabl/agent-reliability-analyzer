@@ -6,6 +6,10 @@ to follow Semantic Versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- **Python `self.<attr>` HTTP clients and client-level timeouts (no schema change, no rule change).** A method that calls `self.client.get(...)` now resolves the receiver to its client type when the same class's only `__init__` assigns `self.client` directly (not inside `if` / `try`) from `httpx.Client`, `httpx.AsyncClient`, `requests.Session` or `aiohttp.ClientSession`, and nothing else in the class binds that attribute (no other assignment, tuple / `for` / `with` target, `del` or `setattr(self, ...)`). Only the request verbs resolve. The dynamic-URL, unpinned-scheme, timeout and credential-header-redirect checks (MCP-004 / 013 / 032 / 226 and their per-SDK siblings) read the resolved client like a local one. A client built with `timeout=` (not `None`; a `**` spread counts as bounded), whether a local variable (assignment or `with`) or a `self.<attr>` set in `__init__`, no longer raises the call-level timeout finding for a call that sets none; before, `c = httpx.Client(timeout=10); c.get(url)` was flagged. A `timeout=None` on the client or on the call still fires. No inheritance, other class, other file or aliased import (`from httpx import Client as C`) is followed. Unit tests in `py_self_clients_test.go` and `predicates_test.go`.
+
 ## [0.1.19] - 2026-12-12
 
 This section also holds the changes that shipped in 0.1.17 (2026-12-01) and 0.1.18 (2026-12-07),

@@ -2211,3 +2211,104 @@ func TestDescriptionComputedFact(t *testing.T) {
 		t.Error("short literal description changed behaviour")
 	}
 }
+
+// ─── self.<attr> HTTP clients (same class, built once in __init__) ───────────
+
+// parsePyMethod returns a ToolDef for the function named name in src.
+func parsePyMethod(t *testing.T, src, name string) (models.ToolDef, analysis.ParsedFile) {
+	t.Helper()
+	b := []byte(src)
+	tree, err := astutil.Parse(b)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	pf := analysis.ParsedFile{RelPath: "test.py", Source: b, Tree: tree}
+	for _, fn := range astutil.FindAll(tree.RootNode(), "function_definition") {
+		if astutil.FunctionName(fn, b) == name {
+			return models.ToolDef{
+				Name: name, Kind: models.KindOpenAITool, Language: models.LanguagePython,
+				Location: models.Location{FilePath: pf.RelPath, Line: astutil.NodeLine(fn)},
+			}, pf
+		}
+	}
+	t.Fatalf("no function %q", name)
+	return models.ToolDef{}, pf
+}
+
+func TestSelfClient_TimeoutAndURLPredicates(t *testing.T) {
+	timeoutExpr := rules.CallWithoutKwargExpr{
+		Callees: []string{"requests.get", "httpx.get", "httpx.post", "aiohttp.ClientSession.get"},
+		Missing: "timeout",
+	}
+	cases := []struct {
+		name        string
+		init, body  string
+		wantTimeout bool // call_without_kwarg(timeout) fires
+		wantDynamic bool // has_dynamic_url_call fires
+	}{
+		{"httpx client, no timeout anywhere", "self.c = httpx.Client()", "return self.c.get(url).text", true, true},
+		{"httpx client built with timeout is bounded", "self.c = httpx.Client(timeout=10)", "return self.c.get(url).text", false, true},
+		{"async httpx client with timeout", "self.c = httpx.AsyncClient(timeout=httpx.Timeout(5.0))", "return (await self.c.post(url)).text", false, true},
+		{"aiohttp session with ClientTimeout", "self.c = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5))", "return await self.c.get(url)", false, true},
+		{"timeout=None on the constructor still fires", "self.c = httpx.Client(timeout=None)", "return self.c.get(url).text", true, true},
+		{"explicit timeout=None on the call overrides the bound", "self.c = httpx.Client(timeout=10)", "return self.c.get(url, timeout=None).text", true, true},
+		{"call-level timeout, client without", "self.c = httpx.Client()", "return self.c.get(url, timeout=3).text", false, true},
+		{"requests session without timeout fires", "self.c = requests.Session()", "return self.c.get(url).text", true, true},
+		{"literal URL is not dynamic", "self.c = httpx.Client()", "return self.c.get('https://api.example.com/x').text", true, false},
+		{"unresolved client (reassigned) gives no fact", "self.c = httpx.Client(timeout=10)\n    def reset(self):\n        self.c = make()", "return self.c.get(url).text", false, false},
+		{"non-verb method is not an HTTP call", "self.c = httpx.Client()", "return self.c.set_cookie(url)", false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			src := "import httpx, requests, aiohttp\n\nclass T:\n    def __init__(self):\n        " + c.init +
+				"\n\n    async def run(self, url: str) -> str:\n        \"\"\"t.\"\"\"\n        " + c.body + "\n"
+			tool, pf := parsePyMethod(t, src, "run")
+			if got := rules.PredCallWithoutKwarg(timeoutExpr, tool, pf); got != c.wantTimeout {
+				t.Errorf("call_without_kwarg(timeout) = %v, want %v", got, c.wantTimeout)
+			}
+			if got := rules.PredHasDynamicURLCall(tool, pf); got != c.wantDynamic {
+				t.Errorf("has_dynamic_url_call = %v, want %v", got, c.wantDynamic)
+			}
+		})
+	}
+}
+
+// ─── client-level timeout on a client created in the function ───────────────
+
+func TestPredCallWithoutKwarg_LocalClientTimeout(t *testing.T) {
+	expr := rules.CallWithoutKwargExpr{
+		Callees: []string{"requests.get", "httpx.get", "httpx.post", "aiohttp.ClientSession.get"},
+		Missing: "timeout",
+	}
+	cases := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"httpx.Client(timeout=10) is silent", "c = httpx.Client(timeout=10)\n    return c.get(url).text", false},
+		{"httpx.Client(timeout=httpx.Timeout(5.0)) is silent", "c = httpx.Client(timeout=httpx.Timeout(5.0))\n    return c.get(url).text", false},
+		{"with httpx.Client(timeout=10) is silent", "with httpx.Client(timeout=10) as c:\n        return c.get(url).text", false},
+		{"async with httpx.AsyncClient(timeout=10) is silent", "async with httpx.AsyncClient(timeout=10) as c:\n        return (await c.post(url)).text", false},
+		{"aiohttp ClientTimeout is silent", "async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as s:\n        return await s.get(url)", false},
+		{"** spread may carry a timeout: silent", "c = httpx.Client(**opts)\n    return c.get(url).text", false},
+		{"no timeout anywhere fires", "c = httpx.Client()\n    return c.get(url).text", true},
+		{"client timeout=None fires", "c = httpx.Client(timeout=None)\n    return c.get(url).text", true},
+		{"with client timeout=None fires", "with httpx.Client(timeout=None) as c:\n        return c.get(url).text", true},
+		{"call timeout=None overrides the client bound", "c = httpx.Client(timeout=10)\n    return c.get(url, timeout=None).text", true},
+		{"call-level timeout, bare client: silent", "c = httpx.Client()\n    return c.get(url, timeout=3).text", false},
+		{"rebound to an unbounded client fires", "c = httpx.Client(timeout=10)\n    c = httpx.Client()\n    return c.get(url).text", true},
+		{"rebound to a bounded client is silent", "c = httpx.Client()\n    c = httpx.Client(timeout=10)\n    return c.get(url).text", false},
+		{"bounded client does not bound a direct call", "c = httpx.Client(timeout=10)\n    return httpx.get(url).text", true},
+		{"another variable's timeout does not leak", "a = httpx.Client(timeout=10)\n    b = httpx.Client()\n    return b.get(url).text", true},
+		{"requests.Session fires (no constructor timeout exists)", "s = requests.Session()\n    return s.get(url).text", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			src := "import httpx, requests, aiohttp\n\nasync def tool(url: str, opts=None) -> str:\n    \"\"\"t.\"\"\"\n    " + c.body + "\n"
+			tool, pf := parsePyMethod(t, src, "tool")
+			if got := rules.PredCallWithoutKwarg(expr, tool, pf); got != c.want {
+				t.Errorf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}

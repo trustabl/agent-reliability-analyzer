@@ -220,6 +220,7 @@ func ToolCredHeaderFollowsRedirectsPy(fn *sitter.Node, src []byte) bool {
 	aliases := ResolveClientAliases(fn, src)
 	hdrVars := pyCredHeaderVars(fn, src)
 	credClient, followClient := pyClientFacts(fn, src, hdrVars)
+	selfClientFacts(fn, src, credClient, followClient)
 	found := false
 	astutil.Walk(fn, func(n *sitter.Node) bool {
 		if found || n.Type() != "call" {
@@ -426,4 +427,25 @@ func firstArgs(call *sitter.Node) []*sitter.Node {
 		}
 	}
 	return out
+}
+
+// selfClientFacts adds, for each self.<attr> client resolved from __init__, the
+// same two facts pyClientFacts reads for a local client: a credential header and
+// follow_redirects=True on the constructor, plus a credential header set in
+// __init__ after construction (self.<attr>.headers.update / subscript).
+func selfClientFacts(fn *sitter.Node, src []byte, credClient, followClient map[string]bool) {
+	for key, c := range ResolveSelfClients(fn, src) {
+		initHdr := pyCredHeaderVars(c.Init, src)
+		if v, ok := pyKwarg(c.Ctor, src, "headers"); ok && v != nil &&
+			(pyDictHasCredKey(v, src) || (v.Type() == "identifier" && initHdr[astutil.NodeText(v, src)])) {
+			credClient[key] = true
+		}
+		if v, ok := pyKwarg(c.Ctor, src, "follow_redirects"); ok && v != nil && astutil.NodeText(v, src) == "True" {
+			followClient[key] = true
+		}
+		initCred, _ := pyClientFacts(c.Init, src, initHdr)
+		if initCred[key] {
+			credClient[key] = true
+		}
+	}
 }

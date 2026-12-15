@@ -99,9 +99,32 @@ func clientConstructorModule(calleeText string) string {
 // constructor, via either assignment (s = requests.Session()) or a with-binding
 // (with httpx.Client() as c:). Same-function scope only — instance attributes
 // (self.client) and cross-function/module aliases are intentionally NOT
-// resolved. Best-effort heuristic: last write wins on reassignment.
+// resolved, with one exception: a self.<attr> client assigned once in __init__
+// of the method's own class (ResolveSelfClients), returned under the key
+// "self.<attr>". Best-effort heuristic: last write wins on reassignment.
 func ResolveClientAliases(fn *sitter.Node, src []byte) map[string]string {
 	out := map[string]string{}
+	for k, c := range resolveLocalClients(fn, src) {
+		out[k] = c.module
+	}
+	// self.<attr> clients built once in the enclosing class's __init__ (same
+	// class only; see ResolveSelfClients). Keys carry the "self." prefix.
+	for k, c := range ResolveSelfClients(fn, src) {
+		out[k] = c.Module
+	}
+	return out
+}
+
+// localClient is a function-local variable bound to a client constructor call.
+type localClient struct {
+	module string
+	ctor   *sitter.Node
+}
+
+// resolveLocalClients is the walk behind ResolveClientAliases: variable name ->
+// canonical module and the constructor call node that bound it.
+func resolveLocalClients(fn *sitter.Node, src []byte) map[string]localClient {
+	out := map[string]localClient{}
 	if fn == nil {
 		return out
 	}
@@ -124,7 +147,7 @@ func ResolveClientAliases(fn *sitter.Node, src []byte) map[string]string {
 				return true
 			}
 			if mod := clientConstructorModule(astutil.NodeText(callee, src)); mod != "" {
-				out[name] = mod
+				out[name] = localClient{module: mod, ctor: right}
 			} else {
 				delete(out, name) // rebound to a non-client call
 			}
@@ -136,9 +159,28 @@ func ResolveClientAliases(fn *sitter.Node, src []byte) map[string]string {
 	return out
 }
 
+// BoundedTimeoutClients returns the receivers (a local variable name, or
+// "self.<attr>") whose constructor sets a client-level timeout: a timeout= other
+// than None, or a ** spread that may carry one. A call through such a client
+// that sets no timeout of its own is bounded by the client.
+func BoundedTimeoutClients(fn *sitter.Node, src []byte) map[string]bool {
+	out := map[string]bool{}
+	for k, c := range resolveLocalClients(fn, src) {
+		if ctorHasTimeout(c.ctor, src) {
+			out[k] = true
+		}
+	}
+	for k, c := range ResolveSelfClients(fn, src) {
+		if c.TimeoutBounded {
+			out[k] = true
+		}
+	}
+	return out
+}
+
 // resolveWithAliases handles `with <client constructor>() as name:` bindings,
 // mirroring the traversal in collectWithStatementMCPAliases (mcp_servers.go).
-func resolveWithAliases(with *sitter.Node, src []byte, out map[string]string) {
+func resolveWithAliases(with *sitter.Node, src []byte, out map[string]localClient) {
 	for i := 0; i < int(with.NamedChildCount()); i++ {
 		clause := with.NamedChild(i)
 		if clause.Type() != "with_clause" {
@@ -167,7 +209,7 @@ func resolveWithAliases(with *sitter.Node, src []byte, out map[string]string) {
 				continue
 			}
 			if mod := clientConstructorModule(astutil.NodeText(callee, src)); mod != "" {
-				out[astutil.NodeText(aliasNode, src)] = mod
+				out[astutil.NodeText(aliasNode, src)] = localClient{module: mod, ctor: callNode}
 			}
 		}
 	}
@@ -199,9 +241,14 @@ func IsHTTPCallNode(call *sitter.Node, src []byte, aliases map[string]string) (s
 	if fn.Type() == "attribute" {
 		obj := fn.ChildByFieldName("object")
 		attr := fn.ChildByFieldName("attribute")
-		if obj != nil && obj.Type() == "identifier" && attr != nil {
+		if obj != nil && (obj.Type() == "identifier" || obj.Type() == "attribute") && attr != nil {
 			if mod, ok := aliases[astutil.NodeText(obj, src)]; ok {
-				return mod + "." + astutil.NodeText(attr, src), true
+				method := astutil.NodeText(attr, src)
+				// A self.<attr> client resolves only for request verbs.
+				if obj.Type() == "attribute" && !selfClientHTTPMethods[method] {
+					return "", false
+				}
+				return mod + "." + method, true
 			}
 		}
 	}
