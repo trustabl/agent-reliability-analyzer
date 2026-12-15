@@ -1296,6 +1296,30 @@ rules:
 #       OTEL_LOG_TOOL_CONTENT, OTEL_LOG_RAW_API_BODIES or OTEL_LOG_ASSISTANT_RESPONSES to 1 or true, names an
 #       OTLP exporter and sets CLAUDE_CODE_ENABLE_TELEMETRY (ProjectConfigFacts.ClaudeOtelContentCapture).
 #       OBS-018.
+#   repo_vite_dev_server_exposed_affected_version: true | false
+#       Schema 62. A repo that holds coding-agent config (.claude/, .codex/, .gemini/, AGENTS.md, CLAUDE.md or
+#       GEMINI.md) starts the Vite dev server on all interfaces (a package.json script, Dockerfile, Makefile
+#       or shell script line, or a devcontainer.json command, with vite and --host not set to a loopback
+#       value; or server.host true, "0.0.0.0", "::" or "0" in vite.config.{js,ts,mjs,mts,cjs,cts}) while a
+#       package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml or yarn.lock resolves vite to 4.0.0-6.4.5,
+#       7.0.0-7.3.7, 8.0.0-8.1.6, 8.2.0-8.2.4 or 8.3.0-8.3.6, or vite-plus to 1.5.0 or earlier
+#       (ProjectConfigFacts.ViteExposedAffected). AGSRV-007.
+#   repo_managed_mcp_skills_without_rule: true | false
+#       Schema 62. A committed managed-settings.json sets disableDirectMcpSkills to false and its
+#       permissions.ask and permissions.deny hold no Skill, Skill(*), Skill(mcp__...), Skill(<server>:<skill>)
+#       or mcp__<server> rule (ProjectConfigFacts.ManagedMCPSkillsNoRule). AGCFG-032.
+#   repo_frontmcp_vercel_build_affected_version: true | false
+#       Schema 62. A package.json script, vercel.json buildCommand or installCommand, workflow run step,
+#       Dockerfile, Makefile or shell script line runs frontmcp build with --target vercel (or -t vercel)
+#       while a lockfile, an exact package.json pin or an npx frontmcp@<version> names frontmcp 0.6.3 up to
+#       1.15.4 (ProjectConfigFacts.FrontmcpVercelBuildAffected). MCP-233.
+#   repo_otel_exporter_literal_credential: true | false
+#       Schema 62. A committed Claude Code settings file or managed-settings.json env block, the env of a
+#       GitHub Actions step that runs Claude Code, or Agent SDK options env sets an
+#       OTEL_EXPORTER_OTLP_ENDPOINT (or per-signal endpoint) whose URL holds user:password@ with a literal
+#       password, or an OTEL_EXPORTER_OTLP_HEADERS (or per-signal headers) value with an Authorization,
+#       api-key or token header whose value is a literal (ProjectConfigFacts.OtelExporterCredential).
+#       AGCFG-033.
 #   repo_script_runs_agent_cli_with_bypass_flag: true | false
 #       A package.json lifecycle script (preinstall, install, postinstall, prepare), a
 #       .husky hook file line, or a JS/TS process-spawn call (spawn, spawnSync, exec,

@@ -441,6 +441,12 @@ func Normalize(src *Source, onFile func(string)) (models.ScanManifest, error) {
 					}
 					return nil
 				}
+				if skip, handled := devcontainerDirDecision(filepath.ToSlash(drel)); handled {
+					if skip {
+						return filepath.SkipDir
+					}
+					return nil
+				}
 			}
 			if shouldSkipDir(d.Name()) {
 				return filepath.SkipDir
@@ -506,6 +512,17 @@ func Normalize(src *Source, onFile func(string)) (models.ScanManifest, error) {
 		if lower == ".windsurfrules" || (strings.HasPrefix(lower, ".cursor/rules/") && strings.HasSuffix(lower, ".mdc")) {
 			manifest.GuidanceFiles = append(manifest.GuidanceFiles, rel)
 		}
+		if lower == "yarn.lock" || strings.HasSuffix(lower, "/yarn.lock") {
+			manifest.LockfileFiles = append(manifest.LockfileFiles, rel)
+		}
+		if isDevcontainerFile(lower) {
+			manifest.DevcontainerFiles = append(manifest.DevcontainerFiles, rel)
+		}
+		if strings.HasPrefix(lower, ".devcontainer/") {
+			// Only devcontainer.json is read from this folder; its Dockerfile, compose file and
+			// scripts stay out of the other lists, as they did while the folder was skipped.
+			return nil
+		}
 		if isHuskyHookFile(lower) {
 			manifest.HuskyFiles = append(manifest.HuskyFiles, rel)
 		}
@@ -570,6 +587,8 @@ func Normalize(src *Source, onFile func(string)) (models.ScanManifest, error) {
 	sort.Strings(manifest.GuidanceFiles)
 	sort.Strings(manifest.HuskyFiles)
 	sort.Strings(manifest.CodeownersFiles)
+	sort.Strings(manifest.LockfileFiles)
+	sort.Strings(manifest.DevcontainerFiles)
 	sort.Strings(manifest.PropertiesFiles)
 	sort.Strings(manifest.ServerScriptFiles)
 
@@ -644,6 +663,19 @@ func inOpencodeDir(p string, names ...string) bool {
 // githubDirDecision decides the walk for a directory whose slash-separated path
 // relative to the scan root is rel. handled is false when rel is not under the
 // root .github, so the normal dot-directory rules apply.
+// devcontainerDirDecision descends into the repo-root .devcontainer folder and its direct
+// subfolders, where the dev container spec looks for devcontainer.json. Deeper folders and a
+// .devcontainer folder anywhere else are skipped like other dot-directories.
+func devcontainerDirDecision(rel string) (skip, handled bool) {
+	switch {
+	case rel == ".devcontainer":
+		return false, true
+	case strings.HasPrefix(rel, ".devcontainer/"):
+		return strings.Count(rel, "/") > 1, true
+	}
+	return false, false
+}
+
 func githubDirDecision(rel string) (skip, handled bool) {
 	switch {
 	case rel == ".github" || rel == ".github/workflows" || rel == ".github/instructions":
@@ -709,6 +741,16 @@ func isServerScriptFile(lower string) bool {
 	base := path.Base(lower)
 	return strings.HasPrefix(base, "dockerfile") || strings.HasSuffix(base, ".dockerfile") ||
 		base == "makefile" || strings.HasSuffix(base, ".sh")
+}
+
+// isDevcontainerFile reports whether lower is .devcontainer.json, .devcontainer/devcontainer.json or
+// .devcontainer/<folder>/devcontainer.json (the three places the dev container spec reads).
+func isDevcontainerFile(lower string) bool {
+	if lower == ".devcontainer.json" || lower == ".devcontainer/devcontainer.json" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(lower, ".devcontainer/")
+	return ok && strings.HasSuffix(rest, "/devcontainer.json") && strings.Count(rest, "/") == 1
 }
 
 func shouldSkipDir(name string) bool {

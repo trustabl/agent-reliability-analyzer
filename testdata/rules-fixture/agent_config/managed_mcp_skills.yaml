@@ -1,0 +1,41 @@
+policy:
+  id: agent_config_managed_mcp_skills
+  name: Managed settings turn on skills served by MCP servers with no ask or deny rule
+  category: agent_config
+  description: >
+    Repo-scoped rule for a committed Claude Code managed-settings.json that sets
+    disableDirectMcpSkills to false. The pack loads for each scan, so the rule's own predicate does
+    the gating. Fires once per managed settings file.
+
+rules:
+  - id: AGCFG-032
+    title: Managed settings enable skills from MCP servers and no ask or deny rule covers them
+    severity: medium
+    confidence: 0.4
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_managed_mcp_skills_without_rule: true
+    explanation: >
+      The Claude Code settings reference describes disableDirectMcpSkills as a managed-scope key.
+      Unset, MCP skills are off for Team and Enterprise members who sign in with /login and on cloud
+      providers; "false" turns them on there (the page adds that Anthropic does not scan these skills and advises
+      setting false when the servers members add are trusted). On Pro, Max and Ultra plans, with an
+      API key or with a Console login, MCP skills are on whether the key is unset or false. This
+      rule reports a committed managed-settings.json that sets the key to false while its
+      permissions.ask and permissions.deny lists hold no Skill, Skill(*), Skill(mcp__...),
+      Skill(server:skill) or mcp__server rule. The MCP page documents ask or deny rules of the form
+      Skill(mcp__server__*) and Skill(server:skill) for these skills; MCP skills need Claude Code
+      2.1.331 or later, and 2.1.347 or later on a cloud provider. AGCFG-004 (preauth_execution.yaml)
+      judges project settings that approve the repository's own MCP servers; this rule judges the
+      skills a server serves once it is approved.
+      Limits of this check: it reads one JSON file. Managed settings delivered by MDM, the registry
+      or the server-managed channel are not in the repository and are not seen. A single covering
+      rule for one server silences the rule, because the servers a developer adds are not known.
+      An allow rule is not coverage. strictPluginOnlyCustomization, which keeps these skills off for
+      locked-out servers, is not read. The boolean false is read, not the string "false".
+    fix: >
+      Add a permissions.ask rule such as Skill(mcp__*) (a prompt each time Claude loads one) or a
+      deny rule for the servers that are not approved, for example Skill(mcp__docs__*) or
+      mcp__docs, next to the setting. If MCP skills are not needed, remove the key or set it to true.

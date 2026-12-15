@@ -1,0 +1,54 @@
+policy:
+  id: agent_server_vite_dev_server_exposed
+  name: Vite dev server on all interfaces in a coding-agent workspace, on an affected Vite version
+  category: agent_server
+  description: >
+    Repo-scoped rule for a repository that holds coding-agent config (a .claude, .codex or .gemini
+    folder, or an AGENTS.md, CLAUDE.md or GEMINI.md file), starts the Vite dev server on all network
+    interfaces, and has a lockfile that resolves vite or vite-plus to a version listed in
+    GHSA-p4f5-76q4-ffq7. The pack loads for each scan; the rule's own predicate does the gating. Fires
+    once per scan, attributed to the first offending file.
+
+rules:
+  - id: AGSRV-007
+    title: Vite dev server is exposed on all interfaces in a coding-agent workspace and the lockfile resolves an affected Vite version
+    severity: critical
+    confidence: 0.6
+    applies_to:
+      - agent_server
+    scope: repo
+    match:
+      repo_vite_dev_server_exposed_affected_version: true
+    explanation: >
+      Vite's dev server embeds request-derived module identifiers from the __vite-browser-external and
+      __vite-optional-peer-dep virtual modules into generated JavaScript without escaping.
+      GHSA-p4f5-76q4-ffq7 (CVE-2026-140097, CVSS 9.1, published 2026-11-10) says an unauthenticated
+      remote attacker can read files outside the project and reach server-side code evaluation, and
+      that the apps affected are those that "explicitly expose the Vite dev server to the network
+      (using --host or server.host config option)". CISA added the CVE to its Known Exploited
+      Vulnerabilities catalog on 2026-12-11. Lupovis reported on 2026-12-13 an implant that reads
+      ~/.claude/.credentials.json, ~/.claude.json, ~/.codex/auth.json and the macOS Keychain item
+      "Claude Code-credentials" from a dev server it reached this way. This rule reports a repository
+      that has all three conditions in committed files: a .claude, .codex or .gemini folder or an
+      AGENTS.md, CLAUDE.md or GEMINI.md file; a command or config that starts the dev server on all
+      interfaces (vite with --host and no loopback value, or server.host set to true, "0.0.0.0", "::"
+      or "0"); and a package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml or yarn.lock that resolves
+      vite to 4.0.0 through 6.4.5, 7.0.0 through 7.3.7, 8.0.0 through 8.1.6, 8.2.0 through 8.2.4 or
+      8.3.0 through 8.3.6, or vite-plus to 1.5.0 or earlier. Fixed versions are vite 6.4.6, 7.3.8,
+      8.1.7, 8.2.5 and 8.3.7 and vite-plus 1.5.1.
+      Limits of this check: the command and config are read as text. A package.json script, a
+      Dockerfile, Makefile or shell script line, a devcontainer.json command and a vite.config file
+      are read; a CI step, a compose command, an npm run script passed --host from another script, a
+      host read from a variable and the vp command of vite-plus are not. vite preview, vite build and
+      vite optimize are not the dev server and are skipped. A devcontainer forwardPorts entry is not
+      read as exposure, because a dev server on the container loopback is the setup it forwards. A
+      lockfile is matched to a script or config in its own folder or a folder below it, and to a
+      devcontainer, Dockerfile or workflow step when it is anywhere in the repository. A version
+      range in package.json without a lockfile is not judged. Whether the machine is reachable from
+      an untrusted network is not visible, so a laptop behind a firewall still matches.
+    fix: >
+      Upgrade vite to 6.4.6, 7.3.8, 8.1.7, 8.2.5 or 8.3.7 (vite-plus to 1.5.1) and commit the
+      updated lockfile. Until then, bind the dev server to loopback (remove --host and server.host,
+      or set it to localhost) and forward the port through the editor or an SSH tunnel. A developer
+      whose agent credentials sat on a machine that ran an affected, exposed dev server should
+      rotate those credentials.

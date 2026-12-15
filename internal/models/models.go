@@ -492,7 +492,14 @@ type ScanManifest struct {
 	GuidanceFiles []string `json:"guidance_files,omitempty"`
 	// CodeownersFiles holds the CODEOWNERS files GitHub reads: CODEOWNERS at the repo root,
 	// .github/CODEOWNERS and docs/CODEOWNERS. Sorted. Read by CI-007 only.
-	CodeownersFiles        []string         `json:"codeowners_files,omitempty"`
+	CodeownersFiles []string `json:"codeowners_files,omitempty"`
+	// LockfileFiles holds yarn.lock files at any depth. Sorted. package-lock.json and pnpm-lock.yaml
+	// already sit in JSONFiles and YAMLFiles. Read by AGSRV-007 and MCP-233 only.
+	LockfileFiles []string `json:"lockfile_files,omitempty"`
+	// DevcontainerFiles holds devcontainer.json files: .devcontainer.json, .devcontainer/devcontainer.json
+	// and .devcontainer/<folder>/devcontainer.json at the repo root. Sorted. Nothing else under
+	// .devcontainer/ enters the manifest. Read by AGSRV-007 only.
+	DevcontainerFiles      []string         `json:"devcontainer_files,omitempty"`
 	HasClaudeSDKDependency bool             `json:"has_claude_sdk_dependency"`
 	HasOpenShellArtifact   bool             `json:"has_openshell_artifact"`
 	Components             []AgentComponent `json:"components,omitempty"`

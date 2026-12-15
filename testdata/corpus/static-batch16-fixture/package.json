@@ -1,0 +1,10 @@
+{
+  "name": "batch16-fixture",
+  "private": true,
+  "scripts": {
+    "dev": "vite --host",
+    "build:vercel": "frontmcp build --target vercel"
+  },
+  "dependencies": { "frontmcp": "^1.15.0" },
+  "devDependencies": { "vite": "^5.4.0" }
+}
