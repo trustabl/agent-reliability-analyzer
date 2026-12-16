@@ -41,7 +41,7 @@ func renderFacts(t *testing.T, path, src string) []models.MCPCodeFact {
 	return out
 }
 
-// The spec's four fire cases.
+// One fire case per sink kind.
 const (
 	vaiChatMap = `"use client";
 import { useChat } from "@ai-sdk/react";
@@ -104,6 +104,8 @@ func TestBatch17_AIMessageRawHTML_Fires(t *testing.T) {
 		{"for of loop variable", "render.ts", "import type { UIMessage } from \"ai\";\nexport function render(el: HTMLElement, msgs: UIMessage[]) {\n  for (const m of msgs) {\n    el.insertAdjacentHTML(\"beforeend\", m.content);\n  }\n}\n"},
 		{"document.write in JavaScript", "render.js", "import { useCompletion } from \"ai/react\";\nexport function W() {\n  const { completion } = useCompletion();\n  document.write(completion);\n}\n"},
 		{"augmented innerHTML assignment", "c.ts", "import type { UIMessage } from \"ai\";\nexport function add(el: HTMLElement, m: UIMessage) {\n  el.innerHTML += m.content;\n}\n"},
+		{"rehype-sanitize before rehype-raw", "c.tsx", "import { useChat } from \"@ai-sdk/react\";\nimport ReactMarkdown from \"react-markdown\";\nimport rehypeRaw from \"rehype-raw\";\nimport rehypeSanitize from \"rehype-sanitize\";\nexport function C() {\n  const { messages } = useChat();\n  return messages.map((m) => <ReactMarkdown rehypePlugins={[rehypeSanitize, rehypeRaw]}>{m.content}</ReactMarkdown>);\n}\n"},
+		{"self-closing element with children=", "c.tsx", "import { useChat } from \"@ai-sdk/react\";\nimport ReactMarkdown from \"react-markdown\";\nimport rehypeRaw from \"rehype-raw\";\nexport function C() {\n  const { messages } = useChat();\n  return messages.map((m) => <ReactMarkdown rehypePlugins={[rehypeRaw]} children={m.content} />);\n}\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

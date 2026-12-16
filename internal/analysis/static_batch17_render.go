@@ -27,7 +27,7 @@ import (
 //
 // Sinks: dangerouslySetInnerHTML, an assignment (= or +=) to innerHTML or outerHTML,
 // insertAdjacentHTML, document.write and writeln, and a JSX element whose rehypePlugins names
-// rehype-raw but not rehype-sanitize and whose children or children= hold a tracked name. A
+// rehype-raw with no rehype-sanitize after it and whose children or children= hold a tracked name. A
 // tracked name inside the argument of sanitize, sanitizeHtml, xss or escapeHtml (bare callee or
 // member name, so DOMPurify.sanitize counts) does not count. marked and other converters are not
 // sanitizers. Comments and string literals are not code and never match.
@@ -302,15 +302,21 @@ func (s *b17Render) rawWithoutSanitize(el *sitter.Node) bool {
 	if a == nil {
 		return false
 	}
-	raw, clean := false, false
+	// Plugins run in list order, so rehype-sanitize protects only when it comes after rehype-raw.
+	// The walk visits identifiers in source order; the raw output is left unsanitized when the last
+	// rehype-raw has no rehype-sanitize after it.
+	unsafe := false
 	astutil.Walk(a, func(n *sitter.Node) bool {
 		if n.Type() == "identifier" {
-			raw = raw || s.raw[s.text(n)]
-			clean = clean || s.clean[s.text(n)]
+			if s.raw[s.text(n)] {
+				unsafe = true
+			} else if s.clean[s.text(n)] {
+				unsafe = false
+			}
 		}
 		return true
 	})
-	return raw && !clean
+	return unsafe
 }
 
 func (s *b17Render) isSink(n *sitter.Node) bool {
