@@ -704,6 +704,9 @@ func (e MatchExpr) EvaluateTool(t models.ToolDef, pf analysis.ParsedFile) bool {
 	if e.ToolParamReachesReflectCall != nil && PredToolParamReachesReflectCall(t) != *e.ToolParamReachesReflectCall {
 		return false
 	}
+	if e.ToolParamReachesTemplateSource != nil && PredToolParamReachesTemplateSource(t) != *e.ToolParamReachesTemplateSource {
+		return false
+	}
 	if e.ToolDecoratorKwargValue != nil && !PredToolDecoratorKwargValue(*e.ToolDecoratorKwargValue, t) {
 		return false
 	}
@@ -740,9 +743,10 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"tool_credential_header_follows_redirects": true,
 		"tool_decorator_kwarg_value":               true, "tool_decorator_kwarg_present": true,
 		"tool_claim_use": true, "tool_description_has_hidden_text": true,
-		"tool_source_reaches_sink":        true,
-		"tool_flow_reaches_sink":          true,
-		"tool_param_reaches_reflect_call": true,
+		"tool_source_reaches_sink":           true,
+		"tool_flow_reaches_sink":             true,
+		"tool_param_reaches_reflect_call":    true,
+		"tool_param_reaches_template_source": true,
 	},
 	models.ScopeAgent: {
 		"agent_class": true, "agent_kwarg_present": true, "agent_kwarg_missing": true,
@@ -941,6 +945,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.ToolSourceReachesSink != nil, "tool_source_reaches_sink")
 	add(e.ToolFlowReachesSink != nil, "tool_flow_reaches_sink")
 	add(e.ToolParamReachesReflectCall != nil, "tool_param_reaches_reflect_call")
+	add(e.ToolParamReachesTemplateSource != nil, "tool_param_reaches_template_source")
 	add(e.ToolDecoratorKwargValue != nil, "tool_decorator_kwarg_value")
 	add(len(e.ToolDecoratorKwargPresent) > 0, "tool_decorator_kwarg_present")
 	add(len(e.ToolClaimUse) > 0, "tool_claim_use")

@@ -211,6 +211,12 @@ func taintEvidence(m MatchExpr, t models.ToolDef) *models.TaintFlow {
 			return &f
 		}
 	}
+	if m.templateAsked() {
+		if fl := templateFlows(t); len(fl) > 0 {
+			f := fl[0]
+			return &f
+		}
+	}
 	return nil
 }
 

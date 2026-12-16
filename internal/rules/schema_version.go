@@ -169,5 +169,8 @@ package rules
 // 62 skips the rules that use them with META-005.
 //
 // Schema 63 (static batch 17) adds repo_ai_message_rendered_as_html (repo scope, MCPCodeFact kind
-// ai_message_raw_html). A binary below 63 skips the rules that use it with META-005.
+// ai_message_raw_html) and tool_param_reaches_template_source (tool scope, TaintFlows). The last
+// reads the new template_source sink. The closed sink set of tool_source_reaches_sink does not gain
+// it, so a binary below 63 skips the rules that use these predicates with META-005 instead of
+// rejecting the files that hold them.
 const SupportedSchemaVersion = 63

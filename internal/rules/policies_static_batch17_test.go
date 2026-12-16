@@ -26,3 +26,59 @@ func init() {
 		policyRepoCase{"VAI-202 silent in a Python-only repo", "VAI-202", py, vai(models.RepoInventory{MCPCode: raw}), false},
 	)
 }
+
+// MCP-234 and LC-207: a tool parameter used as the template text of a Jinja or Flask template call.
+func init() {
+	policyRuleCases = append(policyRuleCases,
+		policyRuleCase{name: "MCP-234 fires on a parameter passed to jinja2.Template", ruleID: "MCP-234", kind: models.KindMCPTool, src: `
+import jinja2
+
+def render_note(template: str) -> str:
+    """Render a note."""
+    return jinja2.Template(template).render()
+`, wantFires: true},
+		policyRuleCase{name: "MCP-234 fires on a sandboxed from_string with an f-string", ruleID: "MCP-234", kind: models.KindMCPTool, src: `
+from jinja2.sandbox import SandboxedEnvironment
+
+def render_note(text: str) -> str:
+    """Render a note."""
+    return SandboxedEnvironment().from_string(f"Note: {text}").render()
+`, wantFires: true},
+		policyRuleCase{name: "MCP-234 silent when the parameter is a render value", ruleID: "MCP-234", kind: models.KindMCPTool, src: `
+import jinja2
+
+def render_note(text: str) -> str:
+    """Render a note."""
+    return jinja2.Template("Note: {{ text }}").render(text=text)
+`, wantFires: false},
+		policyRuleCase{name: "MCP-234 silent on a Literal parameter", ruleID: "MCP-234", kind: models.KindMCPTool, src: `
+import jinja2
+from typing import Literal
+
+def render_note(template: Literal["a", "b"]) -> str:
+    """Render a note."""
+    return jinja2.Template(template).render()
+`, wantFires: false},
+		policyRuleCase{name: "LC-207 fires on a parameter passed to render_template_string", ruleID: "LC-207", kind: models.KindLangChainTool, src: `
+from flask import render_template_string
+
+def format_reply(text: str) -> str:
+    """Format a reply."""
+    return render_template_string("Reply: " + text)
+`, wantFires: true},
+		policyRuleCase{name: "LC-207 silent on string.Template", ruleID: "LC-207", kind: models.KindLangChainTool, src: `
+import string
+
+def format_reply(text: str) -> str:
+    """Format a reply."""
+    return string.Template(text).substitute()
+`, wantFires: false},
+		policyRuleCase{name: "LC-207 does not apply to an MCP tool", ruleID: "LC-207", kind: models.KindMCPTool, src: `
+import jinja2
+
+def format_reply(text: str) -> str:
+    """Format a reply."""
+    return jinja2.Template(text).render()
+`, wantFires: false},
+	)
+}

@@ -84,6 +84,9 @@ type MatchExpr struct {
 	// ToolParamReachesReflectCall (schema 54): a parameter picks the attribute, method or module a call
 	// resolves; the reflect_call sink of the same taint pass.
 	ToolParamReachesReflectCall *bool `yaml:"tool_param_reaches_reflect_call,omitempty"`
+	// ToolParamReachesTemplateSource (schema 63): a parameter reaches the template text of a
+	// Jinja or Flask template call; the template_source sink of the same taint pass.
+	ToolParamReachesTemplateSource *bool `yaml:"tool_param_reaches_template_source,omitempty"`
 
 	// Tool-scope decorator predicates
 	ToolDecoratorKwargValue   *ToolDecoratorKwargValueExpr `yaml:"tool_decorator_kwarg_value,omitempty"`
