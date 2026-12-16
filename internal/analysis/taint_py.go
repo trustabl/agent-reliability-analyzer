@@ -808,7 +808,7 @@ func (e *taintEngine) pyCallExpr(n *sitter.Node, st taintState, d int) []taintOr
 			return e.envSecret(args.NamedChild(0), n)
 		}
 	}
-	if e.mode == modeRepoLLM && isPyLLMCall(e.canon(txt)) {
+	if e.mode.readsLLMOutput() && isPyLLMCall(e.canon(txt)) {
 		return []taintOrigin{{param: txt, kind: models.SourceLLMOutput, srcLine: astutil.NodeLine(n)}}
 	}
 	switch c := e.canon(txt); c {

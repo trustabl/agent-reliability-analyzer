@@ -188,9 +188,16 @@ const (
 	modeRepoResume
 	// modeSkill: a skill script; a secret-named environment value reaches print or a stdout write.
 	modeSkill
+	// modeRepoTemplate (static batch 17): any function; the result of a chat-model SDK call
+	// reaches the template text of a Jinja or Flask template call. Kept apart from modeRepoLLM so
+	// RAW-003's flows and prefilter do not change.
+	modeRepoTemplate
 )
 
 func (m taintMode) readsEnvSecrets() bool { return m == modeTool || m == modeSkill }
+
+// readsLLMOutput reports whether the result of a chat-model SDK call is a source in the mode.
+func (m taintMode) readsLLMOutput() bool { return m == modeRepoLLM || m == modeRepoTemplate }
 
 // allowed reports whether a flow of this source kind into this sink class is kept in the mode.
 func (m taintMode) allowed(kind models.SourceKind, class string) bool {
@@ -203,7 +210,8 @@ func (m taintMode) allowed(kind models.SourceKind, class string) bool {
 	case models.SourceSecretEnv:
 		return (m == modeTool && class == models.SinkReturnValue) || (m == modeSkill && class == models.SinkLogPrint)
 	case models.SourceLLMOutput:
-		return m == modeRepoLLM && (class == models.SinkShell || class == models.SinkCodeExec)
+		return (m == modeRepoLLM && (class == models.SinkShell || class == models.SinkCodeExec)) ||
+			(m == modeRepoTemplate && class == models.SinkTemplateSource)
 	case models.SourceHandlerParam:
 		return m == modeRepoResume && class == models.SinkClaudeResume
 	}

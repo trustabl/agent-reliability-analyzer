@@ -63,3 +63,32 @@ func TestPyTemplateSourceNotFound(t *testing.T) {
 		t.Errorf("string.Template imported by name: %v", fl)
 	}
 }
+
+func TestRepoFlowsTemplateSource(t *testing.T) {
+	src := "import jinja2\nfrom openai import OpenAI\nc = OpenAI()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    text = r.choices[0].message.content\n    return jinja2.Template(text).render()\n\ndef g():\n    r = c.chat.completions.create(model='m', messages=[])\n    return jinja2.Template('{{ x }}').render(x=r.choices[0].message.content)\n"
+	got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "agent.py", src)})
+	if len(got) != 1 || got[0].Func != "f" || got[0].Source != models.SourceLLMOutput ||
+		got[0].SinkClass != models.SinkTemplateSource || got[0].SinkLine != 8 {
+		t.Errorf("template flows: %+v", got)
+	}
+	// Composite text built from the reply still counts.
+	comp := "from jinja2 import Template\nimport anthropic\nclient = anthropic.Anthropic()\n\ndef f():\n    m = client.messages.create(model='m', max_tokens=10, messages=[])\n    return Template(f\"Summary: {m.content[0].text}\").render()\n"
+	if got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "b.py", comp)}); len(got) != 1 || got[0].SinkClass != models.SinkTemplateSource {
+		t.Errorf("composite: %+v", got)
+	}
+	test := parsePyFile(t, "tests/test_agent.py", src)
+	if got := DiscoverRepoFlows([]ParsedFile{test}); len(got) != 0 {
+		t.Errorf("test path walked: %+v", got)
+	}
+}
+
+// The template mode admits llm_output -> template_source only. A file that RAW-003's prefilter
+// skips must not gain a shell flow because it now also holds a template call.
+func TestRepoFlowsTemplateModeLeavesShellAlone(t *testing.T) {
+	src := "from os import system\nimport jinja2\nfrom openai import OpenAI\nc = OpenAI()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    system(r.choices[0].message.content)\n    return jinja2.Template('x').render()\n"
+	for _, fl := range DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "a.py", src)}) {
+		if fl.SinkClass != models.SinkTemplateSource {
+			t.Errorf("non-template flow from the template mode: %+v", fl)
+		}
+	}
+}
