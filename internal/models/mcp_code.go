@@ -46,6 +46,9 @@ const (
 	// guard_fail_open absent or True (OBS-017). The list is the repo code-fact list; the name is
 	// historical and the kind is not MCP-specific.
 	MCPCodeOpenlitGuardFailsOpen MCPCodeKind = "openlit_guard_fails_open"
+	// MCPCodeAIMessageRawHTML is a chat message value from the Vercel AI SDK (ai, ai/react,
+	// @ai-sdk/react) that reaches a raw-HTML sink in the same file with no sanitizer (VAI-202).
+	MCPCodeAIMessageRawHTML MCPCodeKind = "ai_message_raw_html"
 )
 
 // MCPCodeFact is one site in MCP server or client source code that matches an MCPCodeKind. Only
