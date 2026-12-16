@@ -34,3 +34,14 @@ Synthetic repo for static batch 17 (schema 63). Authored for this corpus; no ext
 - Mutation (b), the same edit with the prop typed UIMessage from "ai": 1 finding at components/chat/message.tsx:187
   (the edited line; the added import shifts it down by one). The pass follows the optional chain in
   message.parts?.map.
+- RAW-005 gate: apache/airflow, sparse checkout of providers/common/ai/src and the decorators folders of
+  providers/common/sql, providers/cncf/kubernetes and providers/standard, scanned at providers/.
+  - At d7b830037e478ee2fdfd9db9fc2b38b75f19e262 (parent of the apache/airflow#76244 squash merge): 11 findings,
+    one per render_template_fields call in execute: common/ai decorators agent.py:101, llm.py:94,
+    llm_branch.py:93, llm_file_analysis.py:93, llm_schema_compare.py:93, llm_sql.py:92; common/sql decorators
+    analytics.py:120, sql.py:113; cncf/kubernetes decorators kubernetes_cmd.py:73 and :82; standard decorators
+    bash.py:85.
+  - At bbe441e75dca028d632cedf12f80ce5a2fd7efff (apache/airflow#76244 merged 2026-11-02): 0 findings. The
+    _do_render_template_fields override and the comment naming render_template_fields in
+    common/ai operators/agent.py are not matched.
+  - RAW-004, MCP-234 and LC-207: 0 findings at both commits.
