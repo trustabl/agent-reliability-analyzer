@@ -195,6 +195,12 @@ func (e *taintEngine) pySinks(call *sitter.Node, st taintState) {
 	case c == "sqlalchemy.text" || c == "sqlalchemy.sql.text" || (recvNode != nil && sqlMethods[meth] && meth != "query" && meth != "raw" && meth != "unsafe" && !nonSQLReceiver(recvText)):
 		e.hit(models.SinkSQLExecute, raw, append(first(), kwNodes(kw, "sql", "query", "statement", "operation")...), st, false, line)
 		return
+	case c == "jinja2.Template" || c == "jinja2.environment.Template":
+		e.hit(models.SinkTemplateSource, raw, append(first(), kwNodes(kw, "source")...), st, false, line)
+		return
+	case c == "flask.render_template_string" || c == "flask.templating.render_template_string":
+		e.hit(models.SinkTemplateSource, raw, append(first(), kwNodes(kw, "source")...), st, false, line)
+		return
 	case c == "open" || c == "io.open" || c == "codecs.open":
 		class := models.SinkPathIO
 		mode := ""
@@ -215,6 +221,12 @@ func (e *taintEngine) pySinks(call *sitter.Node, st taintState) {
 	}
 	if class, ok := pyOSPathIO[c]; ok {
 		e.hit(class, raw, pos, st, false, line)
+		return
+	}
+	if recvNode != nil && meth == "from_string" {
+		// Jinja Environment, SandboxedEnvironment and NativeEnvironment. The receiver type is not
+		// checked; a sandboxed environment still exposes the render context to the template.
+		e.hit(models.SinkTemplateSource, raw, append(first(), kwNodes(kw, "source")...), st, false, line)
 		return
 	}
 	if recvNode != nil {

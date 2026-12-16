@@ -284,6 +284,10 @@ const (
 	// SinkReflectCall (batch 9) is a call whose target a parameter selects: getattr(obj, param)(...),
 	// operator.methodcaller(param)(obj), globals()[param](...), or import_module(param).
 	SinkReflectCall = "reflect_call"
+	// SinkTemplateSource (static batch 17) is the template text of a Jinja-style engine:
+	// jinja2.Template(src), <env>.from_string(src) and flask.render_template_string(src). Values
+	// passed to .render() are not this sink.
+	SinkTemplateSource = "template_source"
 )
 
 // TaintFlow is one flow from a tool parameter to a sink call inside the tool's
