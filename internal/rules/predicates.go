@@ -2355,6 +2355,7 @@ func mcpCodePredicates(e MatchExpr) []mcpCodePredicate {
 		{e.RepoHTTPHostOnlyLocalGate, models.MCPCodeHostOnlyLocalGate},
 		{e.RepoAllowlistHelperSkipsMissingID, models.MCPCodeAllowlistSkipsMissingID},
 		{e.RepoOpenlitGuardFailsOpen, models.MCPCodeOpenlitGuardFailsOpen},
+		{e.RepoAIMessageRenderedAsHTML, models.MCPCodeAIMessageRawHTML},
 	}
 }
 

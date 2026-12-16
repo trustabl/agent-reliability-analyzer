@@ -893,6 +893,7 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_managed_mcp_skills_without_rule":             true,
 		"repo_frontmcp_vercel_build_affected_version":      true,
 		"repo_otel_exporter_literal_credential":            true,
+		"repo_ai_message_rendered_as_html":                 true,
 		"repo_mcp_listen_without_host":                     true,
 		"repo_jwt_issuer_from_token":                       true,
 		"repo_http_host_only_local_gate":                   true,
@@ -1072,6 +1073,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoManagedMCPSkillsWithoutRule != nil, "repo_managed_mcp_skills_without_rule")
 	add(e.RepoFrontmcpVercelBuildAffectedVersion != nil, "repo_frontmcp_vercel_build_affected_version")
 	add(e.RepoOtelExporterLiteralCredential != nil, "repo_otel_exporter_literal_credential")
+	add(e.RepoAIMessageRenderedAsHTML != nil, "repo_ai_message_rendered_as_html")
 	add(e.RepoMCPListenWithoutHost != nil, "repo_mcp_listen_without_host")
 	add(e.RepoJWTIssuerFromToken != nil, "repo_jwt_issuer_from_token")
 	add(e.RepoHTTPHostOnlyLocalGate != nil, "repo_http_host_only_local_gate")

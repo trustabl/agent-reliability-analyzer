@@ -1320,6 +1320,15 @@ rules:
 #       password, or an OTEL_EXPORTER_OTLP_HEADERS (or per-signal headers) value with an Authorization,
 #       api-key or token header whose value is a literal (ProjectConfigFacts.OtelExporterCredential).
 #       AGCFG-033.
+#   repo_ai_message_rendered_as_html: true | false
+#       Schema 63. In a TypeScript or JavaScript file outside test paths that imports from ai, ai/react or
+#       @ai-sdk/react, a tracked chat message value (messages from useChat, completion from useCompletion,
+#       a parameter or destructured prop typed as UIMessage, Message, UIMessagePart, TextUIPart or
+#       CoreMessage, a map/forEach/filter/flatMap callback parameter or for...of variable over one, or a
+#       const bound to an expression that holds one) reaches dangerouslySetInnerHTML, innerHTML or
+#       outerHTML, insertAdjacentHTML, document.write or writeln, or the children of a JSX element whose
+#       rehypePlugins names rehype-raw and not rehype-sanitize, outside the argument of sanitize,
+#       sanitizeHtml, xss or escapeHtml (MCPCodeFact kind ai_message_raw_html). File-local. VAI-202.
 #   repo_script_runs_agent_cli_with_bypass_flag: true | false
 #       A package.json lifecycle script (preinstall, install, postinstall, prepare), a
 #       .husky hook file line, or a JS/TS process-spawn call (spawn, spawnSync, exec,

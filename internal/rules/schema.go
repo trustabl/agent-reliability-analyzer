@@ -279,6 +279,9 @@ type MatchExpr struct {
 	RepoOtelExporterLiteralCredential       *bool `yaml:"repo_otel_exporter_literal_credential,omitempty"`
 	SkillFileCharsetHazard                  *bool `yaml:"skill_file_charset_hazard,omitempty"`
 	ToolUpdateOmissionUnstated              *bool `yaml:"tool_update_omission_unstated,omitempty"`
+	// Static batch 17 (schema 63). repo_ai_message_rendered_as_html reads the MCPCodeFact kind
+	// ai_message_raw_html (VAI-202).
+	RepoAIMessageRenderedAsHTML *bool `yaml:"repo_ai_message_rendered_as_html,omitempty"`
 	// Static batch 11 (schema 57). Each reads the MCPCodeFact kind of the same meaning.
 	RepoHTTPHostOnlyLocalGate         *bool `yaml:"repo_http_host_only_local_gate,omitempty"`
 	RepoAllowlistHelperSkipsMissingID *bool `yaml:"repo_allowlist_helper_skips_missing_id,omitempty"`
