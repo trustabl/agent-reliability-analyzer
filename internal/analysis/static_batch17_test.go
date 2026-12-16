@@ -129,6 +129,7 @@ func TestBatch17_AIMessageRawHTML_Silent(t *testing.T) {
 		{"comment only", "c.tsx", "import { useChat } from \"@ai-sdk/react\";\nexport function C() {\n  const { messages } = useChat();\n  // <p dangerouslySetInnerHTML={{ __html: messages[0].content }} />\n  return null;\n}\n"},
 		{"code in a string literal", "c.tsx", "import { useChat } from \"@ai-sdk/react\";\nexport const doc = \"el.innerHTML = messages[0].content\";\n"},
 		{"escapeHtml sanitizer", "c.ts", "import type { UIMessage } from \"ai\";\nimport { escapeHtml } from \"./esc\";\nexport function add(el: HTMLElement, m: UIMessage) {\n  el.innerHTML = escapeHtml(m.content);\n}\n"},
+		{"length of the messages list", "render.ts", "import { useChat } from \"@ai-sdk/react\";\nexport function C(el: HTMLElement) {\n  const { messages } = useChat();\n  el.innerHTML = `<i>${messages.length} messages</i>`;\n}\n"},
 		{"untyped prop (another file's markup)", "c.tsx", "import type { UIMessage } from \"ai\";\nexport function C({ html }: { html: string }) {\n  return <p dangerouslySetInnerHTML={{ __html: html }} />;\n}\n"},
 	}
 	for _, c := range cases {

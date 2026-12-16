@@ -30,7 +30,8 @@ import (
 // rehype-raw with no rehype-sanitize after it and whose children or children= hold a tracked name. A
 // tracked name inside the argument of sanitize, sanitizeHtml, xss or escapeHtml (bare callee or
 // member name, so DOMPurify.sanitize counts) does not count. marked and other converters are not
-// sanitizers. Comments and string literals are not code and never match.
+// sanitizers. A .length read is a number and does not count. Comments and string literals are not
+// code and never match.
 
 var (
 	b17SDKModules   = map[string]bool{"ai": true, "ai/react": true, "@ai-sdk/react": true}
@@ -268,6 +269,10 @@ func (s *b17Render) tainted(n *sitter.Node, depth int) bool {
 	case "identifier", "shorthand_property_identifier":
 		return s.tracked[s.text(n)]
 	case "member_expression":
+		// <name>.length is a number, not message text.
+		if s.text(n.ChildByFieldName("property")) == "length" {
+			return false
+		}
 		if obj := n.ChildByFieldName("object"); obj != nil && obj.Type() == "identifier" {
 			if hook, ok := s.hookObjs[s.text(obj)]; ok {
 				return b17HookFields[hook][s.text(n.ChildByFieldName("property"))]
