@@ -1,6 +1,7 @@
 package rules_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/trustabl/trustabl/internal/models"
@@ -116,5 +117,27 @@ func TestRAW004_OneFindingPerFlowOnTheSinkLine(t *testing.T) {
 	got := d.Detect(models.RepoProfile{Languages: []models.Language{models.LanguagePython}}, inv)
 	if len(got) != 2 || got[0].FilePath != "a.py" || got[0].StartLine != 5 || got[1].StartLine != 9 {
 		t.Fatalf("findings: %+v", got)
+	}
+}
+
+// MCP-234 and LC-207 place the finding on the template call and name the parameter.
+func TestTemplateSourceFindingOnTheCall(t *testing.T) {
+	src := "\ndef render_note(text: str) -> str:\n    \"\"\"Render a note.\"\"\"\n    body = f\"Note: {text}\"\n    return jinja2.Template(body).render()\n"
+	for _, c := range []struct {
+		id   string
+		kind models.ToolKind
+	}{{"MCP-234", models.KindMCPTool}, {"LC-207", models.KindLangChainTool}} {
+		d := loadToolRule(t, c.id)
+		tool, pf := parsePy(t, "import jinja2"+src, c.kind)
+		fs := d.Detect(tool, pf, models.RepoInventory{})
+		if len(fs) != 1 {
+			t.Fatalf("%s: want 1 finding, got %d", c.id, len(fs))
+		}
+		if fs[0].StartLine != 5 || fs[0].EndLine != 5 {
+			t.Errorf("%s: finding on lines %d-%d, want the template call on line 5", c.id, fs[0].StartLine, fs[0].EndLine)
+		}
+		if !strings.Contains(fs[0].Explanation, "Flow found: parameter `text`") {
+			t.Errorf("%s: explanation does not name the flow: %q", c.id, fs[0].Explanation)
+		}
 	}
 }

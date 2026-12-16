@@ -20,16 +20,17 @@ const tmplHdr = "import string\nimport jinja2\nfrom jinja2 import Environment, T
 
 func TestPyTemplateSourceFound(t *testing.T) {
 	fire := map[string]string{
-		"jinja2.Template":             "@mcp.tool()\ndef t(p: str):\n    return jinja2.Template(p).render()\n",
-		"imported Template, f-string": "@mcp.tool()\ndef t(p: str):\n    return Template(f\"Hi {p}\").render()\n",
-		"source keyword":              "@mcp.tool()\ndef t(p: str):\n    return Template(source=p).render()\n",
-		"Environment.from_string":     "@mcp.tool()\ndef t(p: str):\n    env = Environment()\n    return env.from_string(p).render()\n",
-		"sandboxed from_string":       "@mcp.tool()\ndef t(p: str):\n    return SandboxedEnvironment().from_string(p).render()\n",
-		"render_template_string":      "@mcp.tool()\ndef t(p: str):\n    return render_template_string(p)\n",
-		"concatenation":               "@mcp.tool()\ndef t(p: str):\n    return jinja2.Template('Hi ' + p).render()\n",
-		"format":                      "@mcp.tool()\ndef t(p: str):\n    return jinja2.Template('Hi {}'.format(p)).render()\n",
-		"percent":                     "@mcp.tool()\ndef t(p: str):\n    return jinja2.Template('Hi %s' % p).render()\n",
-		"through a variable":          "@mcp.tool()\ndef t(p: str):\n    src = p.strip()\n    return jinja2.Template(src).render()\n",
+		"jinja2.Template":                       "@mcp.tool()\ndef t(p: str):\n    return jinja2.Template(p).render()\n",
+		"imported Template, f-string":           "@mcp.tool()\ndef t(p: str):\n    return Template(f\"Hi {p}\").render()\n",
+		"source keyword":                        "@mcp.tool()\ndef t(p: str):\n    return Template(source=p).render()\n",
+		"Environment.from_string":               "@mcp.tool()\ndef t(p: str):\n    env = Environment()\n    return env.from_string(p).render()\n",
+		"sandboxed from_string":                 "@mcp.tool()\ndef t(p: str):\n    return SandboxedEnvironment().from_string(p).render()\n",
+		"render_template_string":                "@mcp.tool()\ndef t(p: str):\n    return render_template_string(p)\n",
+		"render_template_string source keyword": "@mcp.tool()\ndef t(p: str):\n    return render_template_string(source=p)\n",
+		"concatenation":                         "@mcp.tool()\ndef t(p: str):\n    return jinja2.Template('Hi ' + p).render()\n",
+		"format":                                "@mcp.tool()\ndef t(p: str):\n    return jinja2.Template('Hi {}'.format(p)).render()\n",
+		"percent":                               "@mcp.tool()\ndef t(p: str):\n    return jinja2.Template('Hi %s' % p).render()\n",
+		"through a variable":                    "@mcp.tool()\ndef t(p: str):\n    src = p.strip()\n    return jinja2.Template(src).render()\n",
 	}
 	for name, body := range fire {
 		fl := templateFlows(pyTaint(t, tmplHdr+body))
