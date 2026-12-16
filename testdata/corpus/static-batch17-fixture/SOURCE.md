@@ -26,9 +26,10 @@ Synthetic repo for static batch 17 (schema 63). Authored for this corpus; no ext
 
 - VAI-202 silent gate: vercel/chatbot (formerly vercel/ai-chatbot) at a8989b522fa3672a2ae52f053105e40993b36ca1:
   0 findings, with the vercel_ai pack loaded (1 vercel_ai agent, app/(chat)/api/chat/route.ts). Messages render
-  through Streamdown, which this rule does not read; the only dangerouslySetInnerHTML (app/layout.tsx) is a
-  constant in a file with no SDK import, and the innerHTML assignments in components/chat/diffview.tsx and
-  lib/editor/functions.tsx are in files with no SDK import, so they are not read.
+  through Streamdown with no rehypePlugins list (no file in the repo has one), so no markdown element is read;
+  the only dangerouslySetInnerHTML (app/layout.tsx) is a constant in a file with no SDK import, and the
+  innerHTML assignments in components/chat/diffview.tsx and lib/editor/functions.tsx are in files with no SDK
+  import, so they are not read.
 - Mutation (a), components/chat/message.tsx with part.text in dangerouslySetInnerHTML: 0 findings, because the
   prop is typed ChatMessage from another file (recall gap named in the rule's Limits).
 - Mutation (b), the same edit with the prop typed UIMessage from "ai": 1 finding at components/chat/message.tsx:187
@@ -44,4 +45,9 @@ Synthetic repo for static batch 17 (schema 63). Authored for this corpus; no ext
   - At bbe441e75dca028d632cedf12f80ce5a2fd7efff (apache/airflow#76244 merged 2026-11-02): 0 findings. The
     _do_render_template_fields override and the comment naming render_template_fields in
     common/ai operators/agent.py are not matched.
-  - RAW-004, MCP-234 and LC-207: 0 findings at both commits.
+  - RAW-004, MCP-234 and LC-207: 0 findings at both commits. No file in this scope holds a chat-model call
+    marker, so the RAW-004 prefilter passes none.
+  - Full tree (8499 Python files, scanned at the repo root) at both commits: the same 11 RAW-005 findings before
+    the fix and 0 after it; RAW-004, MCP-234 and LC-207: 0 at both. The RAW-004 prefilter passes two files, and
+    neither holds a template call: task-sdk/src/airflow/sdk/bases/operator.py (a docstring names
+    generate_content) and the microsoft/psrp operator (hook.invoke). No template flow can come from them.
