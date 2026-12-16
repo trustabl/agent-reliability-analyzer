@@ -9,7 +9,8 @@ import (
 	"github.com/trustabl/trustabl/internal/models"
 )
 
-// Static batch 17: VAI-202 (a chat message from the AI SDK inserted as raw HTML).
+// Static batch 17: VAI-202 (a chat message from the AI SDK inserted as raw HTML) and RAW-005 (an
+// Airflow operator that renders its template fields again in execute).
 
 // parseByExtForTest parses with the grammar the scanner picks for the path. The shared
 // parseTSForTest always uses the TypeScript grammar, which does not accept JSX.
@@ -134,5 +135,41 @@ func TestBatch17_AIMessageRawHTML_Silent(t *testing.T) {
 				t.Fatalf("want no ai_message_raw_html fact, got %+v", got)
 			}
 		})
+	}
+}
+
+// RAW-005: an Airflow operator renders its template fields again in execute.
+
+const airflowOp = "from airflow.models import BaseOperator\n\nclass TicketOperator(BaseOperator):\n    template_fields = ('prompt',)\n\n    def execute(self, context):\n        self.render_template_fields(context)\n        return self.prompt\n"
+
+// The shape of providers/common/ai decorators/llm.py before apache/airflow#76244, reduced.
+const airflowPreFix = "from airflow.providers.common.ai.operators.llm import LLMOperator\nfrom airflow.providers.common.compat.sdk import DecoratedOperator\n\nclass _LLMDecoratedOperator(DecoratedOperator, LLMOperator):\n    def execute(self, context):\n        self.prompt = self.python_callable(*self.op_args, **self.op_kwargs)\n        self.render_template_fields(context)\n        return LLMOperator.execute(self, context)\n"
+
+func TestBatch17_TemplateFieldsRenderedInExecute(t *testing.T) {
+	k := models.MCPCodeTemplateFieldsRenderedInExecute
+	runFire(t, false, []codeCase{
+		{"self call in execute", "op.py", airflowOp, k},
+		{"decorator shape before apache/airflow#76244", "llm.py", airflowPreFix, k},
+		{"super() call", "op.py", "from airflow.sdk import BaseOperator\n\nclass X(BaseOperator):\n    def execute(self, context):\n        super().render_template_fields(context)\n", k},
+		{"bare name", "op.py", "import airflow\n\nclass X:\n    def execute(self, context):\n        render_template_fields(self, context)\n", k},
+		{"decorated async execute", "op.py", "from airflow.models import BaseOperator\n\nclass X(BaseOperator):\n    @staticmethod\n    async def execute(self, context):\n        self.render_template_fields(context)\n", k},
+	})
+	runSilent(t, false, []codeCase{
+		{"call in __init__", "op.py", "from airflow.models import BaseOperator\n\nclass X(BaseOperator):\n    def __init__(self, context):\n        self.render_template_fields(context)\n", k},
+		{"no airflow import", "op.py", "class BaseOperator:\n    pass\n\nclass X(BaseOperator):\n    def execute(self, context):\n        self.render_template_fields(context)\n", k},
+		{"nested def in execute", "op.py", "from airflow.models import BaseOperator\n\nclass X(BaseOperator):\n    def execute(self, context):\n        def later():\n            self.render_template_fields(context)\n        return later\n", k},
+		{"after apache/airflow#76244: render_template on the returned value", "llm.py", "from airflow.providers.common.ai.operators.llm import LLMOperator\n\nclass X(LLMOperator):\n    def execute(self, context):\n        self.prompt = self.render_template(self.prompt, context)\n        return LLMOperator.execute(self, context)\n", k},
+		{"_do_render_template_fields is another name", "agent.py", "from airflow.models import BaseOperator\n\nclass X(BaseOperator):\n    def execute(self, context):\n        self._do_render_template_fields(self, ['a'], context, None, set())\n", k},
+		{"comment only", "op.py", "from airflow.models import BaseOperator\n\nclass X(BaseOperator):\n    def execute(self, context):\n        # self.render_template_fields(context)\n        return 1\n", k},
+		{"execute outside a class", "op.py", "import airflow\n\ndef execute(self, context):\n    self.render_template_fields(context)\n", k},
+		{"test path", "tests/test_op.py", airflowOp, k},
+	})
+}
+
+func TestBatch17_TemplateFieldsTwoCallsTwoFacts(t *testing.T) {
+	// kubernetes_cmd.py before apache/airflow#76244 called it twice in one execute.
+	src := "from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator\n\nclass X(KubernetesPodOperator):\n    def execute(self, context):\n        self.render_template_fields(context)\n        self.cmds = ['x']\n        self.render_template_fields(context)\n        return super().execute(context)\n"
+	if n := kinds(codePy(t, "k.py", src))[models.MCPCodeTemplateFieldsRenderedInExecute]; n != 2 {
+		t.Fatalf("want 2 facts, got %d", n)
 	}
 }

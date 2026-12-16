@@ -49,6 +49,9 @@ const (
 	// MCPCodeAIMessageRawHTML is a chat message value from the Vercel AI SDK (ai, ai/react,
 	// @ai-sdk/react) that reaches a raw-HTML sink in the same file with no sanitizer (VAI-202).
 	MCPCodeAIMessageRawHTML MCPCodeKind = "ai_message_raw_html"
+	// MCPCodeTemplateFieldsRenderedInExecute is a call of render_template_fields directly in the
+	// execute method of a class, in a Python file that imports airflow: a second render (RAW-005).
+	MCPCodeTemplateFieldsRenderedInExecute MCPCodeKind = "template_fields_rendered_in_execute"
 )
 
 // MCPCodeFact is one site in MCP server or client source code that matches an MCPCodeKind. Only
