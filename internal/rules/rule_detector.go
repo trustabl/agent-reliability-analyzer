@@ -316,6 +316,14 @@ func configHitLocation(m MatchExpr, pc models.ProjectConfigFacts) (string, int) 
 		hits = pc.CircleCIMCPNoAuth
 	case m.RepoClaudeOtelContentCapture != nil:
 		hits = pc.ClaudeOtelContentCapture
+	case m.RepoViteDevServerExposedAffectedVersion != nil:
+		hits = pc.ViteExposedAffected
+	case m.RepoManagedMCPSkillsWithoutRule != nil:
+		hits = pc.ManagedMCPSkillsNoRule
+	case m.RepoFrontmcpVercelBuildAffectedVersion != nil:
+		hits = pc.FrontmcpVercelBuildAffected
+	case m.RepoOtelExporterLiteralCredential != nil:
+		hits = pc.OtelExporterCredential
 	case m.RepoSettingsAllowAllBash != nil:
 		hits = pc.AllowAllBash
 	case m.RepoScriptRunsAgentCliWithBypassFlag != nil:

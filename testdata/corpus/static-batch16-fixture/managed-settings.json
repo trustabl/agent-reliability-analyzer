@@ -1,0 +1,4 @@
+{
+  "disableDirectMcpSkills": false,
+  "permissions": { "allow": ["Skill(mcp__docs__*)"] }
+}

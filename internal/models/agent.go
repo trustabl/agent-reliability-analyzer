@@ -518,6 +518,20 @@ type ProjectConfigFacts struct {
 	// ClaudeOtelContentCapture is a workflow step that runs Claude Code, or Agent SDK options env, that turns
 	// on an OTEL_LOG_* content variable and names an OTLP exporter. OBS-018 reads it.
 	ClaudeOtelContentCapture []ConfigHit `json:"claude_otel_content_capture,omitempty"`
+	// ViteExposedAffected is a place that starts the Vite dev server on all interfaces in a repo that holds
+	// coding-agent config, with a lockfile that resolves vite or vite-plus to an affected version.
+	// AGSRV-007 reads it.
+	ViteExposedAffected []ConfigHit `json:"vite_exposed_affected,omitempty"`
+	// ManagedMCPSkillsNoRule is a committed managed-settings.json that sets disableDirectMcpSkills to false
+	// with no ask or deny rule for MCP skills. AGCFG-032 reads it.
+	ManagedMCPSkillsNoRule []ConfigHit `json:"managed_mcp_skills_no_rule,omitempty"`
+	// FrontmcpVercelBuildAffected is a frontmcp build for the vercel target with frontmcp resolved to
+	// 0.6.3 up to 1.15.4. MCP-233 reads it.
+	FrontmcpVercelBuildAffected []ConfigHit `json:"frontmcp_vercel_build_affected,omitempty"`
+	// OtelExporterCredential is a credential written into an OTLP exporter endpoint (user:password@) or
+	// headers value in committed agent settings, a Claude Code workflow step or Agent SDK options env.
+	// AGCFG-033 reads it.
+	OtelExporterCredential []ConfigHit `json:"otel_exporter_credential,omitempty"`
 	// ScriptAgentBypass is a package.json lifecycle script, a .husky hook line or a
 	// JS/TS process-spawn call that starts claude, gemini, codex, aider or "q chat"
 	// with a flag its vendor documents as turning off approvals or the sandbox. The

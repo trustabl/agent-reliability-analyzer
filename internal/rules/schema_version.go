@@ -162,4 +162,9 @@ package rules
 // repo_settings_guard_hook_fails_open, repo_hook_script_missing_or_matcher_comma,
 // repo_circleci_mcp_remote_without_auth and repo_claude_otel_content_capture. A binary below 61 skips
 // the rules that use them with META-005.
-const SupportedSchemaVersion = 61
+//
+// Schema 62 adds four predicates (static batch 16, repo scope, ProjectConfigFacts):
+// repo_vite_dev_server_exposed_affected_version, repo_managed_mcp_skills_without_rule,
+// repo_frontmcp_vercel_build_affected_version and repo_otel_exporter_literal_credential. A binary below
+// 62 skips the rules that use them with META-005.
+const SupportedSchemaVersion = 62

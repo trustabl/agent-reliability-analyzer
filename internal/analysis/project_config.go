@@ -101,6 +101,11 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.HookScriptBroken = hookMissingScriptHits(manifest)
 	f.CircleCIMCPNoAuth = circleciUnauthenticatedHits(manifest)
 	f.ClaudeOtelContentCapture = otelContentCaptureHits(manifest)
+	// AGSRV-007 / AGCFG-032 / MCP-233 / AGCFG-033 (static batch 16).
+	f.ViteExposedAffected = viteExposedHits(manifest)
+	f.ManagedMCPSkillsNoRule = managedMCPSkillHits(manifest)
+	f.FrontmcpVercelBuildAffected = frontmcpHits(manifest)
+	f.OtelExporterCredential = otelCredentialHits(manifest)
 	// AGCFG-027 (static batch 13).
 	f.OutsideProjectFileAllow = outsideProjectFileAllowHits(manifest.RepoRoot, claude)
 
@@ -170,6 +175,10 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.HookScriptBroken = sortHits(f.HookScriptBroken)
 	f.CircleCIMCPNoAuth = sortHits(f.CircleCIMCPNoAuth)
 	f.ClaudeOtelContentCapture = sortHits(f.ClaudeOtelContentCapture)
+	f.ViteExposedAffected = sortHits(f.ViteExposedAffected)
+	f.ManagedMCPSkillsNoRule = sortHits(f.ManagedMCPSkillsNoRule)
+	f.FrontmcpVercelBuildAffected = sortHits(f.FrontmcpVercelBuildAffected)
+	f.OtelExporterCredential = sortHits(f.OtelExporterCredential)
 	f.OutsideProjectFileAllow = sortHits(f.OutsideProjectFileAllow)
 	return f
 }

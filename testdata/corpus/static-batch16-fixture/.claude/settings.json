@@ -1,0 +1,6 @@
+{
+  "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://collector:pw8Kd93jXq2LmZ@otel.internal.test:4318",
+    "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Bearer 9f8a7c6b5d4e3f2a1b0c"
+  }
+}
