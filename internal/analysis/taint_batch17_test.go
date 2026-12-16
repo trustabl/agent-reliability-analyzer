@@ -76,6 +76,16 @@ func TestRepoFlowsTemplateSource(t *testing.T) {
 	if got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "b.py", comp)}); len(got) != 1 || got[0].SinkClass != models.SinkTemplateSource {
 		t.Errorf("composite: %+v", got)
 	}
+	// An import alias leaves no literal Template( or render_template_string( in the file.
+	aliased := map[string]string{
+		"Template as T":                 "from jinja2 import Template as T\nfrom openai import OpenAI\nc = OpenAI()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    return T(r.choices[0].message.content).render()\n",
+		"render_template_string as rts": "from flask import render_template_string as rts\nfrom openai import OpenAI\nc = OpenAI()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    reply = r.choices[0].message.content\n    return rts(reply)\n",
+	}
+	for name, a := range aliased {
+		if got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "alias.py", a)}); len(got) != 1 || got[0].SinkClass != models.SinkTemplateSource {
+			t.Errorf("%s: want one template_source flow, got %+v", name, got)
+		}
+	}
 	test := parsePyFile(t, "tests/test_agent.py", src)
 	if got := DiscoverRepoFlows([]ParsedFile{test}); len(got) != 0 {
 		t.Errorf("test path walked: %+v", got)

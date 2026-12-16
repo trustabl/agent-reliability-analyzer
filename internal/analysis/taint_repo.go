@@ -23,7 +23,7 @@ import (
 //     ClaudeAgentOptions.
 //   - modeRepoTemplate (RAW-004, static batch 17): the result of a chat-model SDK call reaching
 //     the template text of jinja2.Template, <env>.from_string or flask.render_template_string. Its
-//     own prefilter needs a model-call marker and a template-call marker; modeRepoLLM's prefilter
+//     own prefilter needs a model-call marker and a template marker; modeRepoLLM's prefilter
 //     is unchanged, so a template call never adds RAW-003 flows.
 //   - modeSkill (CSKILL-094): a secret-named environment value reaching print or a stdout write
 //     in a skill script. See SkillScriptPrintsSecret.
@@ -34,8 +34,9 @@ import (
 var (
 	repoLLMMarkers  = []string{".completions.create", ".messages.create", ".responses.create", "generate_content", "litellm", "ollama", ".invoke(", ".ainvoke(", "ChatCompletion"}
 	repoSinkMarkers = []string{"subprocess", "os.system", "os.popen", "os.spawn", "eval(", "exec(", "compile(", "create_subprocess", "pty.spawn"}
-	// repoTemplateMarkers gate modeRepoTemplate.
-	repoTemplateMarkers = []string{"Template(", "from_string(", "render_template_string("}
+	// repoTemplateMarkers gate modeRepoTemplate. The module names stand in for the callees, so an
+	// import alias (from jinja2 import Template as T) still passes.
+	repoTemplateMarkers = []string{"jinja2", "render_template_string", "from_string("}
 )
 
 func containsAnyBytes(b []byte, words []string) bool {
