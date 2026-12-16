@@ -22,21 +22,23 @@ rules:
     explanation: >
       The result of a chat-model call (the OpenAI chat, completions and responses calls, the
       Anthropic messages call, Gemini `generate_content`, LiteLLM, Ollama, or `invoke` on a
-      model object) reaches the template text of `jinja2.Template`, `from_string` on a Jinja
-      environment, or Flask `render_template_string` in the same function, alone or joined
-      with other text. Jinja templates run code, so a crafted reply, or a document the model
-      read, runs as template code with access to everything in the render context. NVD record
-      CVE-2026-120353 describes Apache Airflow decorators that rendered already-rendered text a
-      second time as a Jinja template; the pack cites it for the class of outside text
-      evaluated as a template and for nothing more. The finding sits on the template call.
+      model object) reaches the template text of `jinja2.Template`, `from_string`, or Flask
+      `render_template_string` in the same function, alone or joined with other text. Jinja
+      templates run code, so a crafted reply, or a document the model read, runs as template
+      code with access to everything in the render context. NVD record CVE-2026-120353
+      describes Apache Airflow decorators that rendered already-rendered text a second time as
+      a Jinja template; the pack cites it for the class of outside text evaluated as a
+      template and for nothing more. The finding sits on the template call.
       Limits of this check: a single function is read. A value passed to a helper that builds
       the template is not found, and a model call made in a helper is not found. Model calls
       are matched by name from a fixed list, so a wrapper with another name is not a source.
-      Text joined into the template with an f-string, `+`, `.format` or `%` still counts. An
-      `if` test on the value that raises or returns ends the flow. A SandboxedEnvironment is
-      still reported: the sandbox limits attribute access but not what the render context
-      exposes. `get_template`, `render_template` and `string.Template` are not read. Files
-      under test paths are not judged.
+      Text joined into the template with an f-string, `+`, `.format` or `%` still counts.
+      `from_string` is matched on any receiver except a capitalized class name not imported
+      from jinja2, so another object with a `from_string` method is still reported. An `if`
+      test on the value that raises or returns ends the flow. A SandboxedEnvironment is still
+      reported: the sandbox limits attribute access but not what the render context exposes.
+      `get_template`, `render_template` and `string.Template` are not read. Files under test
+      paths are not judged.
     fix: >
       Keep the template constant and pass model text in as a value, as in
       `Template("Summary: {{ text }}").render(text=reply)`. Never build the template from

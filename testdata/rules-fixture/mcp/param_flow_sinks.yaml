@@ -276,22 +276,24 @@ rules:
       tool_param_reaches_template_source: true
     explanation: >
       A parameter of this MCP tool reaches the template text of `jinja2.Template`,
-      `from_string` on a Jinja environment, or Flask `render_template_string` inside the same
-      function, alone or joined with other text. Jinja templates run code, and the model
-      chooses the parameter value, so text the model wrote, or text an attacker placed in
-      content the model read, runs as template code in the server with access to everything
-      in the render context. NVD record CVE-2026-120353 describes Apache Airflow decorators
-      that rendered already-rendered text a second time as a Jinja template, so text inserted
-      by the first render ran as template code; the pack cites it for the class of outside
-      text evaluated as a template and for nothing more. The finding sits on the call and the
-      explanation names the parameter.
+      `from_string`, or Flask `render_template_string` inside the same function, alone or
+      joined with other text. Jinja templates run code, and the model chooses the parameter
+      value, so text the model wrote, or text an attacker placed in content the model read,
+      runs as template code in the server with access to everything in the render context. NVD
+      record CVE-2026-120353 describes Apache Airflow decorators that rendered
+      already-rendered text a second time as a Jinja template, so text inserted by the first
+      render ran as template code; the pack cites it for the class of outside text evaluated
+      as a template and for nothing more. The finding sits on the call and the explanation
+      names the parameter.
       Limits of this check: just the tool's own function is read. A parameter passed to a
       helper that builds the template is not found. A cast, a Literal or Enum annotation, and
       an `if` test on the parameter that raises or returns end the flow; the check does not
       judge whether such a test is a sound allowlist. Text joined into the template with an
-      f-string, `+`, `.format` or `%` still counts. A SandboxedEnvironment is still reported:
-      the sandbox limits attribute access but not what the render context exposes. Values
-      passed to `.render()` are not sinks, and `get_template`, `render_template` and
+      f-string, `+`, `.format` or `%` still counts. `from_string` is matched on any receiver
+      except a capitalized class name not imported from jinja2, so another object with a
+      `from_string` method is still reported. A SandboxedEnvironment is still reported: the
+      sandbox limits attribute access but not what the render context exposes. Values passed
+      to `.render()` are not sinks, and `get_template`, `render_template` and
       `string.Template` are not read.
     fix: >
       Treat the parameter as data: render a constant template and pass the value in, as in

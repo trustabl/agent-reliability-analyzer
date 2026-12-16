@@ -362,10 +362,11 @@ rules:
 #
 #   tool_param_reaches_template_source: true | false
 #       Schema 63. The one-function taint pass found a tool parameter (Python) that reaches the template text
-#       of jinja2.Template (first positional or source=), <any>.from_string (first positional or source=;
-#       Environment, SandboxedEnvironment and NativeEnvironment alike) or flask.render_template_string
-#       (first positional or source=), alone or joined with other text (ToolDef.TaintFlows, SinkClass
-#       template_source). Values passed to .render() are not sinks; get_template, render_template and
+#       of jinja2.Template (first positional or source=), <recv>.from_string (first positional or source=;
+#       any receiver except a capitalized class name not imported from jinja2, so Environment,
+#       SandboxedEnvironment, NativeEnvironment and any other object with a from_string method alike)
+#       or flask.render_template_string (first positional or source=), alone or joined with other text
+#       (ToolDef.TaintFlows, SinkClass template_source). Values passed to .render() are not sinks; get_template, render_template and
 #       string.Template are not read. A Literal or Enum annotation, a cast and a guard that raises or
 #       returns end the flow. The finding is placed on the call line. A separate predicate so a binary
 #       below 63 skips the rules with META-005 instead of rejecting the file (MCP-224 precedent). MCP-234,
@@ -1336,13 +1337,14 @@ rules:
 #       @ai-sdk/react, a tracked chat message value (messages from useChat, completion from useCompletion,
 #       a parameter or destructured prop typed as UIMessage, Message, UIMessagePart, TextUIPart or
 #       CoreMessage, a map/forEach/filter/flatMap callback parameter or for...of variable over one, or a
-#       const bound to an expression that holds one) reaches dangerouslySetInnerHTML, innerHTML or
+#       variable declarator (const, let or var) whose value holds one) reaches dangerouslySetInnerHTML, innerHTML or
 #       outerHTML, insertAdjacentHTML, document.write or writeln, or the children of a JSX element whose
 #       rehypePlugins names rehype-raw and not rehype-sanitize, outside the argument of sanitize,
 #       sanitizeHtml, xss or escapeHtml (MCPCodeFact kind ai_message_raw_html). File-local. VAI-202.
 #   repo_llm_output_reaches_template_source: true | false
 #       Schema 63. The one-function taint pass (Python, outside test paths) found the result of a chat-model
-#       SDK call (isPyLLMCall) reaching the template text of jinja2.Template, <any>.from_string or
+#       SDK call (isPyLLMCall) reaching the template text of jinja2.Template, <recv>.from_string (any
+#       receiver except a capitalized class name not imported from jinja2) or
 #       flask.render_template_string in the same function, alone or joined with other text
 #       (RepoInventory.RepoFlows, Source llm_output, SinkClass template_source). One finding per flow, on
 #       the sink line. The template_source sink is not available to repo_source_reaches_sink (a binary
