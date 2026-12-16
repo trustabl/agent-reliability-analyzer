@@ -529,6 +529,7 @@ func PredCallWithoutKwarg(expr CallWithoutKwargExpr, t models.ToolDef, pf analys
 		return false
 	}
 	aliases := analysis.ResolveClientAliases(root, pf.Source)
+	boundedClients := analysis.BoundedTimeoutClients(root, pf.Source)
 	calleeSet := make(map[string]struct{}, len(expr.Callees))
 	for _, c := range expr.Callees {
 		calleeSet[c] = struct{}{}
@@ -566,6 +567,12 @@ func PredCallWithoutKwarg(expr CallWithoutKwargExpr, t models.ToolDef, pf analys
 		// disabled-value set rule-configurable rather than broadening this check
 		// and over-firing the timeout rules.
 		value, present := astutil.KwargValue(n, pf.Source, expr.Missing)
+		// A client built with a client-level timeout (a local variable, or a
+		// self.<attr> set in __init__) bounds a call that sets none itself; an
+		// explicit timeout=None on the call still removes the bound.
+		if !present && expr.Missing == "timeout" && clientTimeoutBounded(n, pf.Source, boundedClients) {
+			return true
+		}
 		if !present || value == "None" {
 			found = true
 		}
@@ -2604,4 +2611,21 @@ func HasConsequentialTool(tools []models.ToolDef, parsed []analysis.ParsedFile) 
 		}
 	}
 	return false
+}
+
+// clientTimeoutBounded reports whether call is made through a resolved client
+// (local variable or self.<attr>) whose constructor sets a client-level timeout.
+func clientTimeoutBounded(call *sitter.Node, src []byte, bounded map[string]bool) bool {
+	if len(bounded) == 0 {
+		return false
+	}
+	fn := call.ChildByFieldName("function")
+	if fn == nil || fn.Type() != "attribute" {
+		return false
+	}
+	obj := fn.ChildByFieldName("object")
+	if obj == nil || (obj.Type() != "identifier" && obj.Type() != "attribute") {
+		return false
+	}
+	return bounded[astutil.NodeText(obj, src)]
 }

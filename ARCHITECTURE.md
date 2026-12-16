@@ -2603,6 +2603,7 @@ internal/
 │   ├── heuristics.go            Domain helpers shared by every detector path:
 │   │                            FindFunctionNode, IsHTTPCall, ResolveClientAliases,
 │   │                            IsHTTPCallNode, IsPathishParam.
+│   ├── py_self_clients.go       ResolveSelfClients: self.<attr> HTTP clients built once in the same class's __init__.
 │   ├── scoring.go               Per-surface + overall scoring.
 │   └── detectors/               Detector interface + Registry runtime only.
 │       └── detector.go          Detector iface, Registry, New(ds), Subset, Run.
@@ -2675,8 +2676,22 @@ need:
 - `ResolveClientAliases(fn, src)` — walks a function body and maps local
   variables bound to a client constructor (`requests.Session()`,
   `httpx.Client()/AsyncClient()`, `aiohttp.ClientSession()`, including
-  `with ... as c:`) to their canonical module. Same-function scope only;
-  instance-attribute and cross-module aliases are not resolved.
+  `with ... as c:`) to their canonical module. Same-function scope, plus one
+  exception: a `self.<attr>` client resolved by `ResolveSelfClients`
+  (`py_self_clients.go`), returned under the key `"self.<attr>"`. Cross-module
+  aliases and aliased constructor imports are not resolved.
+- `ResolveSelfClients(fn, src)` — for a method of a class, maps `self.<attr>` to a
+  client type when `__init__` (the class's only one) assigns it directly in its body
+  (not inside `if` / `try` / loops) from a known constructor and nothing else in
+  the class binds that attribute (no other assignment, augmented / tuple / `for` /
+  `with` target, `del`, or `setattr(self, ...)`). Same class only: no inheritance,
+  no other class, no other file. Resolved through `self.<attr>` only for request
+  verbs (`get`, `post`, `put`, `delete`, `patch`, `head`, `options`, `request`). A
+  constructor's `headers=` / `follow_redirects=` feed MCP-226 / MCP-227.
+- `BoundedTimeoutClients(fn, src)` — the receivers (local variable or `self.<attr>`) whose
+  constructor sets a client-level `timeout` (not `None`; a `**` spread counts). The
+  `call_without_kwarg` predicate treats a call through such a client that sets no
+  timeout itself as bounded; an explicit `timeout=None` on the call still fires.
 - `IsHTTPCallNode(call, src, aliases)` — resolves a call node to its canonical
   HTTP callee, handling both direct calls and aliased session/client calls
   (`s.get(...)` → `requests.get`). The timeout and dynamic-URL predicates use
