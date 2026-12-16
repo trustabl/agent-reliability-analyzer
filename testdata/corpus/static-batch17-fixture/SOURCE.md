@@ -11,3 +11,16 @@ Synthetic repo for static batch 17 (schema 63). Authored for this corpus; no ext
 - app/api/chat/route.ts passes tools to streamText so the scan detects the Vercel AI SDK and loads the
   vercel_ai pack; without tools it would not (see the rule's Limits).
 - Real-code check: see "Real-code checks" below.
+
+## Real-code checks (not vendored)
+
+- VAI-202 silent gate: vercel/chatbot (formerly vercel/ai-chatbot) at a8989b522fa3672a2ae52f053105e40993b36ca1:
+  0 findings, with the vercel_ai pack loaded (1 vercel_ai agent, app/(chat)/api/chat/route.ts). Messages render
+  through Streamdown, which this rule does not read; the only dangerouslySetInnerHTML (app/layout.tsx) is a
+  constant in a file with no SDK import, and the innerHTML assignments in components/chat/diffview.tsx and
+  lib/editor/functions.tsx are in files with no SDK import, so they are not read.
+- Mutation (a), components/chat/message.tsx with part.text in dangerouslySetInnerHTML: 0 findings, because the
+  prop is typed ChatMessage from another file (recall gap named in the rule's Limits).
+- Mutation (b), the same edit with the prop typed UIMessage from "ai": 1 finding at components/chat/message.tsx:187
+  (the edited line; the added import shifts it down by one). The pass follows the optional chain in
+  message.parts?.map.
