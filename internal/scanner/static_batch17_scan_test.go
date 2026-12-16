@@ -40,8 +40,7 @@ func batch17Sites(res models.ScanResult, id string) string {
 	return strings.Join(out, ",")
 }
 
-// Static batch 17 over the corpus fixture. safe/ and tests/ add nothing. The OTL-125 plan adds
-// its four rules to want.
+// Static batch 17 over the corpus fixture. safe/ and tests/ add nothing.
 func TestScan_StaticBatch17Fixture(t *testing.T) {
 	res := scanFiles(t, batch17Files(t))
 	want := map[string]string{

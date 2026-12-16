@@ -4,7 +4,6 @@ import "github.com/trustabl/trustabl/internal/models"
 
 // Fire and silent cases for static batch 17. The facts come from analysis
 // (static_batch17_test.go and the scanner test); these cases cover the predicates and the wiring.
-// The OTL-125 plan adds a second init() below this one.
 func init() {
 	fact := func(k models.MCPCodeKind, file string, lang models.Language) []models.MCPCodeFact {
 		return []models.MCPCodeFact{{Kind: k, FilePath: file, Line: 3, Language: lang}}
