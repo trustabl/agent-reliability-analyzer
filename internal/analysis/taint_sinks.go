@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"strings"
+	"unicode"
 
 	sitter "github.com/smacker/go-tree-sitter"
 
@@ -223,9 +224,11 @@ func (e *taintEngine) pySinks(call *sitter.Node, st taintState) {
 		e.hit(class, raw, pos, st, false, line)
 		return
 	}
-	if recvNode != nil && meth == "from_string" {
+	if recvNode != nil && meth == "from_string" && !classReceiverOutsideJinja(recvNode, e) {
 		// Jinja Environment, SandboxedEnvironment and NativeEnvironment. The receiver type is not
-		// checked; a sandboxed environment still exposes the render context to the template.
+		// checked: any receiver matches except a capitalized class name not imported from jinja2
+		// (Recipe.from_string), so another object with a from_string method is still reported. A
+		// sandboxed environment still exposes the render context to the template.
 		e.hit(models.SinkTemplateSource, raw, append(first(), kwNodes(kw, "source")...), st, false, line)
 		return
 	}
@@ -326,4 +329,19 @@ func (e *taintEngine) reflectSinks(fn *sitter.Node, c, raw string, firstArg []*s
 			}
 		}
 	}
+}
+
+// classReceiverOutsideJinja reports a receiver that is a bare identifier starting with an
+// uppercase letter and not resolving into jinja2: a classmethod-style call such as
+// Recipe.from_string, not a template environment instance.
+func classReceiverOutsideJinja(recv *sitter.Node, e *taintEngine) bool {
+	if recv.Type() != "identifier" {
+		return false
+	}
+	name := astutil.NodeText(recv, e.src)
+	if name == "" || !unicode.IsUpper([]rune(name)[0]) {
+		return false
+	}
+	c := e.canon(name)
+	return c != "jinja2" && !strings.HasPrefix(c, "jinja2.")
 }

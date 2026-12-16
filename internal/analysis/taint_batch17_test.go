@@ -64,6 +64,33 @@ func TestPyTemplateSourceNotFound(t *testing.T) {
 	}
 }
 
+// from_string is matched on an instance receiver. A bare capitalized name that is not imported
+// from jinja2 is a classmethod call on some other class and is not a sink.
+func TestPyTemplateFromStringReceiver(t *testing.T) {
+	hdr := "from jinja2 import Environment\nfrom recipes import Recipe\nfrom flask import Flask\napp = Flask(__name__)\n"
+	fire := map[string]string{
+		"env.from_string":           "@mcp.tool()\ndef t(p: str):\n    env = Environment()\n    return env.from_string(p).render()\n",
+		"app.jinja_env.from_string": "@mcp.tool()\ndef t(p: str):\n    return app.jinja_env.from_string(p).render()\n",
+		"Environment().from_string": "@mcp.tool()\ndef t(p: str):\n    return Environment().from_string(p).render()\n",
+	}
+	for name, body := range fire {
+		if fl := templateFlows(pyTaint(t, hdr+body)); len(fl) != 1 {
+			t.Errorf("%s: want one template_source flow, got %v", name, fl)
+		}
+	}
+	if fl := templateFlows(pyTaint(t, hdr+"@mcp.tool()\ndef t(p: str):\n    return Recipe.from_string(p)\n")); len(fl) != 0 {
+		t.Errorf("Recipe.from_string: want no template_source flow, got %v", fl)
+	}
+	repo := "from recipes import Recipe\nfrom openai import OpenAI\nc = OpenAI()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    return Recipe.from_string(r.choices[0].message.content)\n"
+	if got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "recipe.py", repo)}); len(got) != 0 {
+		t.Errorf("Recipe.from_string in repo mode: %+v", got)
+	}
+	repoEnv := "from jinja2 import Environment\nfrom openai import OpenAI\nc = OpenAI()\nenv = Environment()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    return env.from_string(r.choices[0].message.content).render()\n"
+	if got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "env.py", repoEnv)}); len(got) != 1 || got[0].SinkClass != models.SinkTemplateSource {
+		t.Errorf("env.from_string in repo mode: %+v", got)
+	}
+}
+
 func TestRepoFlowsTemplateSource(t *testing.T) {
 	src := "import jinja2\nfrom openai import OpenAI\nc = OpenAI()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    text = r.choices[0].message.content\n    return jinja2.Template(text).render()\n\ndef g():\n    r = c.chat.completions.create(model='m', messages=[])\n    return jinja2.Template('{{ x }}').render(x=r.choices[0].message.content)\n"
 	got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "agent.py", src)})
