@@ -13,7 +13,7 @@ func templateFlows(t models.ToolDef) []models.TaintFlow {
 }
 
 // PredToolParamReachesTemplateSource reports whether a parameter reaches the template text of
-// jinja2.Template, <env>.from_string or render_template_string in the tool's own function.
+// jinja2.Template, <recv>.from_string or render_template_string in the tool's own function.
 func PredToolParamReachesTemplateSource(t models.ToolDef) bool { return len(templateFlows(t)) > 0 }
 
 // templateAsked reports whether tool_param_reaches_template_source: true appears in the match tree.

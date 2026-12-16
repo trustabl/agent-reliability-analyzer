@@ -22,7 +22,7 @@ import (
 //   - modeRepoResume (CSDK-209): a function parameter reaching the resume keyword of
 //     ClaudeAgentOptions.
 //   - modeRepoTemplate (RAW-004, static batch 17): the result of a chat-model SDK call reaching
-//     the template text of jinja2.Template, <env>.from_string or flask.render_template_string. Its
+//     the template text of jinja2.Template, <recv>.from_string or flask.render_template_string. Its
 //     own prefilter needs a model-call marker and a template marker; modeRepoLLM's prefilter
 //     is unchanged, so a template call never adds RAW-003 flows.
 //   - modeSkill (CSKILL-094): a secret-named environment value reaching print or a stdout write
