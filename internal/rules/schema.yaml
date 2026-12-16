@@ -1335,12 +1335,14 @@ rules:
 #   repo_ai_message_rendered_as_html: true | false
 #       Schema 63. In a TypeScript or JavaScript file outside test paths that imports from ai, ai/react or
 #       @ai-sdk/react, a tracked chat message value (messages from useChat, completion from useCompletion,
-#       a parameter or destructured prop typed as UIMessage, Message, UIMessagePart, TextUIPart or
-#       CoreMessage, a map/forEach/filter/flatMap callback parameter or for...of variable over one, or a
-#       variable declarator (const, let or var) whose value holds one) reaches dangerouslySetInnerHTML, innerHTML or
-#       outerHTML, insertAdjacentHTML, document.write or writeln, or the children of a JSX element whose
-#       rehypePlugins names rehype-raw and not rehype-sanitize, outside the argument of sanitize,
-#       sanitizeHtml, xss or escapeHtml (MCPCodeFact kind ai_message_raw_html). File-local. VAI-202.
+#       a parameter or destructured prop annotated directly with UIMessage, Message, UIMessagePart,
+#       TextUIPart or CoreMessage, a map/forEach/filter/flatMap callback parameter or for...of variable
+#       over one, or a variable declarator (const, let or var) whose value holds one) reaches
+#       dangerouslySetInnerHTML, innerHTML or outerHTML, insertAdjacentHTML, document.write or writeln,
+#       or the children of a JSX element whose rehypePlugins names rehype-raw with no rehype-sanitize
+#       after it, outside the argument of sanitize, sanitizeHtml, xss or escapeHtml (MCPCodeFact kind
+#       ai_message_raw_html). A .length read does not count. Type aliases, interfaces and typed locals
+#       are not followed. File-local. VAI-202.
 #   repo_llm_output_reaches_template_source: true | false
 #       Schema 63. The one-function taint pass (Python, outside test paths) found the result of a chat-model
 #       SDK call (isPyLLMCall) reaching the template text of jinja2.Template, <recv>.from_string (any
