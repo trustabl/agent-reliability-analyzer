@@ -2,7 +2,9 @@ package scanner
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/trustabl/trustabl/internal/models"
 	"github.com/trustabl/trustabl/internal/progress"
@@ -90,6 +92,39 @@ func runVulnScan(deps []models.DepRef, noUpdate bool, cacheDir string, rep progr
 	rep.EndPhase(fmt.Sprintf("%d vulnerabilities across %d dependencies", len(vulns), total))
 	return vulns, res.Version, nil
 }
+
+// withMCPPinDeps adds the packages that committed MCP client configs launch at
+// an exact version (analysis.DiscoverMCPPinDeps) to the manifest dependencies
+// for the vuln-scan match. The BOM, the report's dependency list and the
+// license scan keep reading the manifests alone. A package already
+// declared at the same version in a manifest is skipped, so a vulnerable pin
+// that is also in requirements.txt is reported once, against the manifest.
+func withMCPPinDeps(deps, mcp []models.DepRef) []models.DepRef {
+	if len(mcp) == 0 {
+		return deps
+	}
+	key := func(d models.DepRef) string {
+		name := d.Name
+		if d.Ecosystem == "pypi" {
+			name = strings.ToLower(pypiSepRe.ReplaceAllString(name, "-"))
+		}
+		return d.Ecosystem + "\x00" + name + "\x00" + d.Version
+	}
+	have := make(map[string]struct{}, len(deps))
+	for _, d := range deps {
+		have[key(d)] = struct{}{}
+	}
+	out := append([]models.DepRef(nil), deps...)
+	for _, d := range mcp {
+		if _, dup := have[key(d)]; !dup {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// pypiSepRe is the run of separators PEP 503 folds to one hyphen in a name.
+var pypiSepRe = regexp.MustCompile(`[-_.]+`)
 
 // finishedVulnDetail renders the persistent detail for a resolved ecosystem,
 // e.g. "PyPI — 4821 advisories (cached)".

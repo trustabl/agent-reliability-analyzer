@@ -578,33 +578,60 @@ func addMCPHits(f *models.ProjectConfigFacts, h mcpFileHits) {
 	f.CodeLoadingMCPEnv = append(f.CodeLoadingMCPEnv, h.codeEnv...)
 }
 
-func jsonMCPHits(path string, raw []byte) mcpFileHits {
+// mcpEntry is one server entry of an MCP client config file with the line of
+// its name, for the checks that judge the entry's launch.
+type mcpEntry struct {
+	name string
+	s    mcpServer
+	line int
+}
+
+// jsonMCPEntries lists the server entries of a JSON client config (mcpServers
+// or servers). ok is false when the file does not parse.
+func jsonMCPEntries(raw []byte) (entries []mcpEntry, ok bool) {
 	var doc struct {
 		McpServers map[string]mcpServer `json:"mcpServers"`
 		Servers    map[string]mcpServer `json:"servers"`
 	}
-	var out mcpFileHits
 	if !parseJSONC(raw, &doc) {
-		return out
+		return nil, false
 	}
 	for _, m := range []map[string]mcpServer{doc.McpServers, doc.Servers} {
 		for name, s := range m {
-			out.merge(mcpHits(s, path, lineOfText(raw, `"`+name+`"`), name))
+			entries = append(entries, mcpEntry{name, s, lineOfText(raw, `"`+name+`"`)})
 		}
+	}
+	return entries, true
+}
+
+// codexMCPEntries lists the [mcp_servers.*] tables of a Codex config.toml.
+func codexMCPEntries(raw []byte) []mcpEntry {
+	var doc struct {
+		McpServers map[string]mcpServer `toml:"mcp_servers"`
+	}
+	if len(raw) == 0 || toml.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	var entries []mcpEntry
+	for name, s := range doc.McpServers {
+		entries = append(entries, mcpEntry{name, s, lineOfText(raw, "mcp_servers."+name)})
+	}
+	return entries
+}
+
+func jsonMCPHits(path string, raw []byte) mcpFileHits {
+	var out mcpFileHits
+	entries, _ := jsonMCPEntries(raw)
+	for _, e := range entries {
+		out.merge(mcpHits(e.s, path, e.line, e.name))
 	}
 	return out
 }
 
 func codexMCPHits(path string, raw []byte) mcpFileHits {
-	var doc struct {
-		McpServers map[string]mcpServer `toml:"mcp_servers"`
-	}
 	var out mcpFileHits
-	if len(raw) == 0 || toml.Unmarshal(raw, &doc) != nil {
-		return out
-	}
-	for name, s := range doc.McpServers {
-		out.merge(mcpHits(s, path, lineOfText(raw, "mcp_servers."+name), name))
+	for _, e := range codexMCPEntries(raw) {
+		out.merge(mcpHits(e.s, path, e.line, e.name))
 	}
 	out.codeEnv = nil // MCPCFG-007 reads the JSON client configs only
 	return out

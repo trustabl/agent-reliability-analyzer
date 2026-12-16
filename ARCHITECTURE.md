@@ -1069,7 +1069,15 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   snapshot — the scan itself makes **no** OSV API call — so determinism holds; the
   snapshot version is folded into `ScanID` **only** when `--vuln-scan` is on,
   leaving default scans byte-identical. Coverage is honest about its bound: a
-  declared range (no lockfile to pin it) is skipped, not guessed.
+  declared range (no lockfile to pin it) is skipped, not guessed. Besides the
+  manifest BOM, the match input holds the packages that committed MCP client
+  configs launch at an exact version (`analysis.DiscoverMCPPinDeps`: `uvx`,
+  `uv tool run`, `pipx run`, `npx`, `bunx`, `pnpm dlx`, read with the MCPCFG-003
+  runner parser), each sourced to the config file and server line. They are
+  added by `withMCPPinDeps` in the scanner, which skips a package already
+  declared at the same version in a manifest, and are not part of
+  `ScanResult.Dependencies`, the BOM or the license scan. Docker images are not
+  matched (OSV has no image ecosystem).
 - **Slash command rules (CCMD-*)** — `slash_command` scope. `Registry.Run`
   visits each `SlashCommandDef` in `RepoInventory.SlashCommands` with the
   `SlashCommandDetector`s attached through `Registry.WithSlashCommand`;

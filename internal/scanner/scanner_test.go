@@ -271,6 +271,96 @@ func TestScan_VulnScan_OfflineFixture(t *testing.T) {
 	}
 }
 
+// stageMALSnapshot stages a PyPI OSV snapshot holding a malware record in the
+// shape OSV uses for MAL-* entries (an explicit versions list, no ranges and no
+// CVSS vector) and returns the cache directory.
+func stageMALSnapshot(t *testing.T) string {
+	t.Helper()
+	cacheDir := t.TempDir()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("MAL-2026-21771.json")
+	_, _ = w.Write([]byte(`{"id":"MAL-2026-21771","summary":"Malicious code in zotero-mcp-server (PyPI)","affected":[{"package":{"ecosystem":"PyPI","name":"zotero-mcp-server"},"versions":["0.18.1"]}]}`))
+	_ = zw.Close()
+	if err := os.WriteFile(filepath.Join(cacheDir, "PyPI.zip"), buf.Bytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+	return cacheDir
+}
+
+// TestScan_VulnScan_MCPConfigPins proves that a package an MCP client config
+// launches at an exact version is matched by --vuln-scan: the malware pin is
+// reported against the config file and line; a clean version is not; and a
+// package also declared in requirements.txt is reported once, against the
+// manifest. The pin stays out of the dependency inventory.
+func TestScan_VulnScan_MCPConfigPins(t *testing.T) {
+	mcp := func(spec string) string {
+		return "{\n  \"mcpServers\": {\n    \"zotero\": {\"command\": \"uvx\", \"args\": [\"" + spec + "\"]}\n  }\n}\n"
+	}
+	run := func(t *testing.T, files map[string]string) models.ScanResult {
+		t.Helper()
+		dir := t.TempDir()
+		for name, body := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res, err := scanner.Run(scanner.Config{
+			Target: dir, RulesFS: rulesFixture(t),
+			VulnScan: true, VulnNoUpdate: true, VulnCacheDir: stageMALSnapshot(t),
+		})
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		return res
+	}
+
+	t.Run("malware pin in .mcp.json is reported", func(t *testing.T) {
+		res := run(t, map[string]string{".mcp.json": mcp("zotero-mcp-server@0.18.1")})
+		if len(res.Vulnerabilities) != 1 {
+			t.Fatalf("want 1 vulnerability, got %+v", res.Vulnerabilities)
+		}
+		v := res.Vulnerabilities[0]
+		if v.ID != "MAL-2026-21771" || v.Dep.Name != "zotero-mcp-server" || v.Dep.Version != "0.18.1" ||
+			v.Dep.Source != ".mcp.json" || v.Dep.StartLine != 3 {
+			t.Errorf("vuln = %+v; want MAL-2026-21771 on zotero-mcp-server 0.18.1 at .mcp.json:3", v)
+		}
+		var f *models.Finding
+		for i := range res.Findings {
+			if res.Findings[i].RuleID == "MAL-2026-21771" {
+				f = &res.Findings[i]
+			}
+		}
+		if f == nil || f.FilePath != ".mcp.json" || f.StartLine != 3 {
+			t.Errorf("want a finding at .mcp.json:3, got %+v", f)
+		}
+		if len(res.Dependencies) != 0 {
+			t.Errorf("the pin must stay out of the dependency inventory, got %+v", res.Dependencies)
+		}
+	})
+	t.Run("unaffected version is not reported", func(t *testing.T) {
+		res := run(t, map[string]string{".mcp.json": mcp("zotero-mcp-server@0.18.0")})
+		if len(res.Vulnerabilities) != 0 {
+			t.Errorf("0.18.0 is the last clean release; got %+v", res.Vulnerabilities)
+		}
+	})
+	t.Run("unpinned launch is not matched", func(t *testing.T) {
+		res := run(t, map[string]string{".mcp.json": mcp("zotero-mcp-server")})
+		if len(res.Vulnerabilities) != 0 {
+			t.Errorf("an unpinned launch has no version to match; got %+v", res.Vulnerabilities)
+		}
+	})
+	t.Run("same package in requirements.txt is reported once", func(t *testing.T) {
+		res := run(t, map[string]string{
+			".mcp.json":        mcp("zotero-mcp-server@0.18.1"),
+			"requirements.txt": "Zotero_MCP.Server==0.18.1\n",
+		})
+		if len(res.Vulnerabilities) != 1 || res.Vulnerabilities[0].Dep.Source != "requirements.txt" {
+			t.Errorf("want one vulnerability against requirements.txt, got %+v", res.Vulnerabilities)
+		}
+	})
+}
+
 // rulesFixture returns the Phase-1 interim rule packs for tests.
 func rulesFixture(t *testing.T) fs.FS {
 	t.Helper()
