@@ -12,6 +12,16 @@ Synthetic repo for static batch 17 (schema 63). Authored for this corpus; no ext
   vercel_ai pack; without tools it would not (see the rule's Limits).
 - Real-code check: see "Real-code checks" below.
 
+## Template evaluation (RAW-004, RAW-005, MCP-234, LC-207)
+
+- Fires: agent.py (an OpenAI reply passed to jinja2.Template, RAW-004), dags/ticket_operator.py (an Airflow
+  operator that calls render_template_fields in execute, RAW-005), server.py (an MCP tool parameter passed to
+  jinja2.Template, MCP-234), lc_tools.py (a LangChain tool parameter in an f-string passed to from_string on a
+  SandboxedEnvironment, LC-207).
+- Silent: safe/ (the same shapes with a constant template and the value passed to .render(text=...), and an
+  execute that returns the field without rendering it again) and tests/test_agent.py (a copy of agent.py under
+  a test path).
+
 ## Real-code checks (not vendored)
 
 - VAI-202 silent gate: vercel/chatbot (formerly vercel/ai-chatbot) at a8989b522fa3672a2ae52f053105e40993b36ca1:

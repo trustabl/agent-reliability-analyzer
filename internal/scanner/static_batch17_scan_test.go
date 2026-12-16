@@ -45,6 +45,10 @@ func TestScan_StaticBatch17Fixture(t *testing.T) {
 	res := scanFiles(t, batch17Files(t))
 	want := map[string]string{
 		"VAI-202": "components/chat.tsx,components/completion.tsx,components/markdown.tsx,components/message.tsx",
+		"RAW-004": "agent.py",
+		"RAW-005": "dags/ticket_operator.py",
+		"MCP-234": "server.py",
+		"LC-207":  "lc_tools.py",
 	}
 	for id, w := range want {
 		if got := batch17Sites(res, id); got != w {
