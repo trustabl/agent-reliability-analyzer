@@ -325,6 +325,9 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoSourceReachesSink != nil && len(e.RepoSourceReachesSink.RepoFlowsFor(inv)) == 0 {
 		return false
 	}
+	if e.RepoLLMOutputReachesTemplateSource != nil && PredRepoLLMOutputReachesTemplateSource(inv) != *e.RepoLLMOutputReachesTemplateSource {
+		return false
+	}
 	if e.RepoMCPServerBindsAllInterfacesUnprotected != nil && (len(inv.MCPServerBinds) > 0) != *e.RepoMCPServerBindsAllInterfacesUnprotected {
 		return false
 	}
@@ -898,6 +901,8 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_frontmcp_vercel_build_affected_version":      true,
 		"repo_otel_exporter_literal_credential":            true,
 		"repo_ai_message_rendered_as_html":                 true,
+		"repo_llm_output_reaches_template_source":          true,
+		"repo_template_fields_rendered_in_execute":         true,
 		"repo_mcp_listen_without_host":                     true,
 		"repo_jwt_issuer_from_token":                       true,
 		"repo_http_host_only_local_gate":                   true,
@@ -1079,6 +1084,8 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoFrontmcpVercelBuildAffectedVersion != nil, "repo_frontmcp_vercel_build_affected_version")
 	add(e.RepoOtelExporterLiteralCredential != nil, "repo_otel_exporter_literal_credential")
 	add(e.RepoAIMessageRenderedAsHTML != nil, "repo_ai_message_rendered_as_html")
+	add(e.RepoLLMOutputReachesTemplateSource != nil, "repo_llm_output_reaches_template_source")
+	add(e.RepoTemplateFieldsRenderedInExecute != nil, "repo_template_fields_rendered_in_execute")
 	add(e.RepoMCPListenWithoutHost != nil, "repo_mcp_listen_without_host")
 	add(e.RepoJWTIssuerFromToken != nil, "repo_jwt_issuer_from_token")
 	add(e.RepoHTTPHostOnlyLocalGate != nil, "repo_http_host_only_local_gate")

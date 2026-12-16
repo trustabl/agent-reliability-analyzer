@@ -202,6 +202,15 @@ func (d repoRuleDetector) Detect(p models.RepoProfile, inv models.RepoInventory)
 		}
 		return out
 	}
+	// RAW-004 reports one finding per template flow, placed on the template call.
+	if on := d.rule.Match.RepoLLMOutputReachesTemplateSource; on != nil && *on {
+		flows := repoTemplateFlows(inv)
+		out := make([]models.Finding, 0, len(flows))
+		for _, f := range flows {
+			out = append(out, findingFromRule(d.rule, models.ScopeRepo, f.FilePath, f.SinkLine, f.SinkLine, ""))
+		}
+		return out
+	}
 	// MCP-204 to MCP-210 report one finding per site.
 	for _, mc := range mcpCodePredicates(d.rule.Match) {
 		if mc.set == nil || !*mc.set {

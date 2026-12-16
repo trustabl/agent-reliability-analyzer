@@ -1,6 +1,10 @@
 package rules_test
 
-import "github.com/trustabl/trustabl/internal/models"
+import (
+	"testing"
+
+	"github.com/trustabl/trustabl/internal/models"
+)
 
 // Fire and silent cases for static batch 17. The facts come from analysis
 // (static_batch17_test.go and the scanner test); these cases cover the predicates and the wiring.
@@ -81,4 +85,36 @@ def format_reply(text: str) -> str:
     return jinja2.Template(text).render()
 `, wantFires: false},
 	)
+}
+
+// RAW-004 (model output used as template text) and RAW-005 (an Airflow operator that renders its
+// template fields again in execute).
+func init() {
+	py := models.RepoProfile{Languages: []models.Language{models.LanguagePython}}
+	ts := models.RepoProfile{Languages: []models.Language{models.LanguageTypeScript}}
+	fact := func(k models.MCPCodeKind) []models.MCPCodeFact {
+		return []models.MCPCodeFact{{Kind: k, FilePath: "dags/op.py", Line: 7, Language: models.LanguagePython}}
+	}
+	policyRepoRuleCases = append(policyRepoRuleCases,
+		policyRepoCase{"RAW-004 fires on model output reaching template text", "RAW-004", py, repoFlow(models.SourceLLMOutput, models.SinkTemplateSource), true},
+		policyRepoCase{"RAW-004 silent on model output reaching a shell call", "RAW-004", py, repoFlow(models.SourceLLMOutput, models.SinkShell), false},
+		policyRepoCase{"RAW-004 silent with no flow", "RAW-004", py, models.RepoInventory{}, false},
+		policyRepoCase{"RAW-003 silent on a template_source flow", "RAW-003", py, repoFlow(models.SourceLLMOutput, models.SinkTemplateSource), false},
+		policyRepoCase{"RAW-005 fires when discovery recorded the call", "RAW-005", py, models.RepoInventory{MCPCode: fact(models.MCPCodeTemplateFieldsRenderedInExecute)}, true},
+		policyRepoCase{"RAW-005 silent with no fact", "RAW-005", py, models.RepoInventory{}, false},
+		policyRepoCase{"RAW-005 silent when only another kind was recorded", "RAW-005", py, models.RepoInventory{MCPCode: fact(models.MCPCodeTLSVerifyOffInCertHandler)}, false},
+		policyRepoCase{"RAW-005 silent in a TypeScript-only repo", "RAW-005", ts, models.RepoInventory{MCPCode: fact(models.MCPCodeTemplateFieldsRenderedInExecute)}, false},
+	)
+}
+
+func TestRAW004_OneFindingPerFlowOnTheSinkLine(t *testing.T) {
+	d := loadRepoRule(t, "RAW-004")
+	inv := models.RepoInventory{RepoFlows: []models.RepoFlow{
+		{FilePath: "a.py", Func: "f", Source: models.SourceLLMOutput, Param: "c.chat.completions.create", SourceLine: 3, SinkClass: models.SinkTemplateSource, SinkCallee: "jinja2.Template", SinkLine: 5},
+		{FilePath: "b.py", Func: "g", Source: models.SourceLLMOutput, Param: "c.chat.completions.create", SourceLine: 2, SinkClass: models.SinkTemplateSource, SinkCallee: "env.from_string", SinkLine: 9},
+	}}
+	got := d.Detect(models.RepoProfile{Languages: []models.Language{models.LanguagePython}}, inv)
+	if len(got) != 2 || got[0].FilePath != "a.py" || got[0].StartLine != 5 || got[1].StartLine != 9 {
+		t.Fatalf("findings: %+v", got)
+	}
 }

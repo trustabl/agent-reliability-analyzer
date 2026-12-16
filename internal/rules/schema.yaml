@@ -1340,6 +1340,18 @@ rules:
 #       outerHTML, insertAdjacentHTML, document.write or writeln, or the children of a JSX element whose
 #       rehypePlugins names rehype-raw and not rehype-sanitize, outside the argument of sanitize,
 #       sanitizeHtml, xss or escapeHtml (MCPCodeFact kind ai_message_raw_html). File-local. VAI-202.
+#   repo_llm_output_reaches_template_source: true | false
+#       Schema 63. The one-function taint pass (Python, outside test paths) found the result of a chat-model
+#       SDK call (isPyLLMCall) reaching the template text of jinja2.Template, <any>.from_string or
+#       flask.render_template_string in the same function, alone or joined with other text
+#       (RepoInventory.RepoFlows, Source llm_output, SinkClass template_source). One finding per flow, on
+#       the sink line. The template_source sink is not available to repo_source_reaches_sink (a binary
+#       below 63 would reject the rule file). RAW-004.
+#   repo_template_fields_rendered_in_execute: true | false
+#       Schema 63. In a Python file outside test paths that imports airflow, a call of
+#       render_template_fields (attribute or bare name) made directly in the body of a method named execute
+#       defined in a class; nested def, lambda and class bodies are not read (MCPCodeFact kind
+#       template_fields_rendered_in_execute). One finding per call. RAW-005.
 #   repo_script_runs_agent_cli_with_bypass_flag: true | false
 #       A package.json lifecycle script (preinstall, install, postinstall, prepare), a
 #       .husky hook file line, or a JS/TS process-spawn call (spawn, spawnSync, exec,

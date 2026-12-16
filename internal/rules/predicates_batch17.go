@@ -33,3 +33,14 @@ func (e MatchExpr) templateAsked() bool {
 	}
 	return false
 }
+
+// repoTemplateFlows returns the repo flows from model output into template text (RAW-004).
+// RepoFlowsFor does not validate, so reusing it does not widen repo_source_reaches_sink's sinks.
+func repoTemplateFlows(inv models.RepoInventory) []models.RepoFlow {
+	return RepoSourceReachesSinkExpr{Sources: []string{string(models.SourceLLMOutput)}, Sinks: []string{models.SinkTemplateSource}}.RepoFlowsFor(inv)
+}
+
+// PredRepoLLMOutputReachesTemplateSource implements repo_llm_output_reaches_template_source.
+func PredRepoLLMOutputReachesTemplateSource(inv models.RepoInventory) bool {
+	return len(repoTemplateFlows(inv)) > 0
+}
