@@ -105,11 +105,13 @@ rules:
       an `if` test on the parameter that raises or returns end the flow; the check does not
       judge whether such a test is a sound allowlist. Text joined into the template with an
       f-string, `+`, `.format` or `%` still counts. `from_string` is matched on any receiver
-      except a capitalized class name not imported from jinja2, so another object with a
-      `from_string` method is still reported. A SandboxedEnvironment is still reported: the
-      sandbox limits attribute access but not what the render context exposes. Values passed
-      to `.render()` are not sinks, and `get_template`, `render_template` and
-      `string.Template` are not read.
+      except a bare CamelCase name (a capitalized name with a lowercase letter, such as
+      `Recipe`) that is not imported from jinja2, which is taken to be a class; an all-caps
+      constant such as `JINJA_ENV` and a dotted receiver such as `models.Recipe` are matched,
+      so another object with a `from_string` method is still reported. A SandboxedEnvironment
+      is still reported: the sandbox limits attribute access but not what the render context
+      exposes. Values passed to `.render()` are not sinks, and `get_template`,
+      `render_template` and `string.Template` are not read.
     fix: >
       Treat the parameter as data: render a constant template and pass the value in, as in
       `Template("Note: {{ text }}").render(text=param)`. If callers must pick a template, map a

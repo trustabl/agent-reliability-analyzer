@@ -33,12 +33,14 @@ rules:
       the template is not found, and a model call made in a helper is not found. Model calls
       are matched by name from a fixed list, so a wrapper with another name is not a source.
       Text joined into the template with an f-string, `+`, `.format` or `%` still counts.
-      `from_string` is matched on any receiver except a capitalized class name not imported
-      from jinja2, so another object with a `from_string` method is still reported. An `if`
-      test on the value that raises or returns ends the flow. A SandboxedEnvironment is still
-      reported: the sandbox limits attribute access but not what the render context exposes.
-      `get_template`, `render_template` and `string.Template` are not read. Files under test
-      paths are not judged.
+      `from_string` is matched on any receiver except a bare CamelCase name (a capitalized
+      name with a lowercase letter, such as `Recipe`) that is not imported from jinja2, which
+      is taken to be a class; an all-caps constant such as `JINJA_ENV` and a dotted receiver
+      such as `models.Recipe` are matched, so another object with a `from_string` method is
+      still reported. An `if` test on the value that raises or returns ends the flow. A
+      SandboxedEnvironment is still reported: the sandbox limits attribute access but not what
+      the render context exposes. `get_template`, `render_template` and `string.Template` are
+      not read. Files under test paths are not judged.
     fix: >
       Keep the template constant and pass model text in as a value, as in
       `Template("Summary: {{ text }}").render(text=reply)`. Never build the template from

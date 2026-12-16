@@ -226,9 +226,12 @@ func (e *taintEngine) pySinks(call *sitter.Node, st taintState) {
 	}
 	if recvNode != nil && meth == "from_string" && !classReceiverOutsideJinja(recvNode, e) {
 		// Jinja Environment, SandboxedEnvironment and NativeEnvironment. The receiver type is not
-		// checked: any receiver matches except a capitalized class name not imported from jinja2
-		// (Recipe.from_string), so another object with a from_string method is still reported. A
-		// sandboxed environment still exposes the render context to the template.
+		// checked: from_string is matched on any receiver except a bare CamelCase name (a
+		// capitalized name with a lowercase letter, such as Recipe) that is not imported from
+		// jinja2, which is taken to be a class; an all-caps constant such as JINJA_ENV and a dotted
+		// receiver such as models.Recipe are matched, so another object with a from_string method
+		// is still reported. A sandboxed environment still exposes the render context to the
+		// template.
 		e.hit(models.SinkTemplateSource, raw, append(first(), kwNodes(kw, "source")...), st, false, line)
 		return
 	}
@@ -331,15 +334,16 @@ func (e *taintEngine) reflectSinks(fn *sitter.Node, c, raw string, firstArg []*s
 	}
 }
 
-// classReceiverOutsideJinja reports a receiver that is a bare identifier starting with an
-// uppercase letter and not resolving into jinja2: a classmethod-style call such as
-// Recipe.from_string, not a template environment instance.
+// classReceiverOutsideJinja reports a receiver that is a bare CamelCase identifier (an uppercase
+// first letter and at least one lowercase letter) not resolving into jinja2: a classmethod-style
+// call such as Recipe.from_string, not a template environment instance. An all-caps name such as
+// JINJA_ENV is a module constant that may hold an environment and is not skipped.
 func classReceiverOutsideJinja(recv *sitter.Node, e *taintEngine) bool {
 	if recv.Type() != "identifier" {
 		return false
 	}
 	name := astutil.NodeText(recv, e.src)
-	if name == "" || !unicode.IsUpper([]rune(name)[0]) {
+	if name == "" || !unicode.IsUpper([]rune(name)[0]) || !strings.ContainsFunc(name, unicode.IsLower) {
 		return false
 	}
 	c := e.canon(name)

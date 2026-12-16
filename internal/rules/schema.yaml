@@ -363,8 +363,10 @@ rules:
 #   tool_param_reaches_template_source: true | false
 #       Schema 63. The one-function taint pass found a tool parameter (Python) that reaches the template text
 #       of jinja2.Template (first positional or source=), <recv>.from_string (first positional or source=;
-#       any receiver except a capitalized class name not imported from jinja2, so Environment,
-#       SandboxedEnvironment, NativeEnvironment and any other object with a from_string method alike)
+#       any receiver except a bare CamelCase name (a capitalized name with a lowercase letter, such as
+#       Recipe) that is not imported from jinja2, which is taken to be a class; an all-caps constant such
+#       as JINJA_ENV and a dotted receiver such as models.Recipe are matched, so another object with a
+#       from_string method is still reported, as are Environment, SandboxedEnvironment and NativeEnvironment)
 #       or flask.render_template_string (first positional or source=), alone or joined with other text
 #       (ToolDef.TaintFlows, SinkClass template_source). Values passed to .render() are not sinks; get_template, render_template and
 #       string.Template are not read. A Literal or Enum annotation, a cast and a guard that raises or
@@ -1346,8 +1348,11 @@ rules:
 #   repo_llm_output_reaches_template_source: true | false
 #       Schema 63. The one-function taint pass (Python, outside test paths) found the result of a chat-model
 #       SDK call (isPyLLMCall) reaching the template text of jinja2.Template, <recv>.from_string (any
-#       receiver except a capitalized class name not imported from jinja2) or
-#       flask.render_template_string in the same function, alone or joined with other text
+#       receiver except a bare CamelCase name (a capitalized name with a lowercase letter, such as Recipe)
+#       that is not imported from jinja2, which is taken to be a class; an all-caps constant such as
+#       JINJA_ENV and a dotted receiver such as models.Recipe are matched, so another object with a
+#       from_string method is still reported) or flask.render_template_string in the same function,
+#       alone or joined with other text
 #       (RepoInventory.RepoFlows, Source llm_output, SinkClass template_source). One finding per flow, on
 #       the sink line. The template_source sink is not available to repo_source_reaches_sink (a binary
 #       below 63 would reject the rule file). RAW-004.

@@ -65,14 +65,19 @@ func TestPyTemplateSourceNotFound(t *testing.T) {
 	}
 }
 
-// from_string is matched on an instance receiver. A bare capitalized name that is not imported
-// from jinja2 is a classmethod call on some other class and is not a sink.
+// from_string is matched on any receiver except a bare CamelCase name not imported from jinja2,
+// which is a classmethod call on some other class. An all-caps module constant holding an
+// environment and a dotted receiver are matched.
 func TestPyTemplateFromStringReceiver(t *testing.T) {
-	hdr := "from jinja2 import Environment\nfrom recipes import Recipe\nfrom flask import Flask\napp = Flask(__name__)\n"
+	hdr := "from jinja2 import Environment\nfrom jinja2.sandbox import SandboxedEnvironment\nfrom recipes import Recipe\n" +
+		"import models\nfrom flask import Flask\napp = Flask(__name__)\nJINJA_ENV = SandboxedEnvironment()\nT2 = Environment()\n"
 	fire := map[string]string{
-		"env.from_string":           "@mcp.tool()\ndef t(p: str):\n    env = Environment()\n    return env.from_string(p).render()\n",
-		"app.jinja_env.from_string": "@mcp.tool()\ndef t(p: str):\n    return app.jinja_env.from_string(p).render()\n",
-		"Environment().from_string": "@mcp.tool()\ndef t(p: str):\n    return Environment().from_string(p).render()\n",
+		"env.from_string":                "@mcp.tool()\ndef t(p: str):\n    env = Environment()\n    return env.from_string(p).render()\n",
+		"app.jinja_env.from_string":      "@mcp.tool()\ndef t(p: str):\n    return app.jinja_env.from_string(p).render()\n",
+		"Environment().from_string":      "@mcp.tool()\ndef t(p: str):\n    return Environment().from_string(p).render()\n",
+		"JINJA_ENV.from_string constant": "@mcp.tool()\ndef t(p: str):\n    return JINJA_ENV.from_string(p).render()\n",
+		"T2.from_string constant":        "@mcp.tool()\ndef t(p: str):\n    return T2.from_string(p).render()\n",
+		"models.Recipe.from_string":      "@mcp.tool()\ndef t(p: str):\n    return models.Recipe.from_string(p)\n",
 	}
 	for name, body := range fire {
 		if fl := templateFlows(pyTaint(t, hdr+body)); len(fl) != 1 {
@@ -89,6 +94,10 @@ func TestPyTemplateFromStringReceiver(t *testing.T) {
 	repoEnv := "from jinja2 import Environment\nfrom openai import OpenAI\nc = OpenAI()\nenv = Environment()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    return env.from_string(r.choices[0].message.content).render()\n"
 	if got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "env.py", repoEnv)}); len(got) != 1 || got[0].SinkClass != models.SinkTemplateSource {
 		t.Errorf("env.from_string in repo mode: %+v", got)
+	}
+	repoConst := "from jinja2 import Environment\nfrom openai import OpenAI\nc = OpenAI()\nENV = Environment()\n\ndef f():\n    r = c.chat.completions.create(model='m', messages=[])\n    reply = r.choices[0].message.content\n    return ENV.from_string(reply).render()\n"
+	if got := DiscoverRepoFlows([]ParsedFile{parsePyFile(t, "const.py", repoConst)}); len(got) != 1 || got[0].SinkClass != models.SinkTemplateSource {
+		t.Errorf("ENV.from_string in repo mode: %+v", got)
 	}
 }
 
