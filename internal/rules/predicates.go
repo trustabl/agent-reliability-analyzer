@@ -1912,10 +1912,54 @@ var otelLabelsRungKeys = map[models.OtelLabelsSignalKind]map[string]bool{
 	models.OtelLabelsToolSpan: {"trustabl.tool.input_fp": true, "trustabl.tool.attempt": true},
 }
 
+// otelInstrumentorRungs are the rungs the OpenAI Agents instrumentor of
+// agent-reliability-otel-instrumentation writes for the user: it imports the
+// labels package, starts a Run on the run span, labels each tool span and
+// records the run's end. It does not label reasoning, so that rung is absent.
+var otelInstrumentorRungs = map[models.OtelLabelsSignalKind]bool{
+	models.OtelLabelsImport:   true,
+	models.OtelLabelsRunStart: true,
+	models.OtelLabelsToolSpan: true,
+	models.OtelLabelsRunEnd:   true,
+}
+
+// usesOpenAIAgents reports whether the repo uses the OpenAI Agents SDK, the one
+// framework the instrumentor supports.
+func usesOpenAIAgents(inv models.RepoInventory) bool {
+	for _, s := range inv.SDKsDetected {
+		if s == models.SDKOpenAIAgents {
+			return true
+		}
+	}
+	return false
+}
+
+// otelInstrumentorCredited reports whether the repo runs the instrumentor over
+// an OpenAI Agents app: an instrumentor call, in a repo that uses that SDK, that
+// is not streaming-only (the instrumentor does not wrap run_streamed). The call
+// earns the install, run-start, tool-span and run-end rungs, so OBS-006..008
+// stay quiet. A repo on any other framework is never credited, whatever it
+// passes to instrument(). The correctness checks (OBS-009..012) read only
+// calls the user wrote, so they ignore the instrumentor.
+func otelInstrumentorCredited(inv models.RepoInventory) bool {
+	if !usesOpenAIAgents(inv) {
+		return false
+	}
+	for _, s := range inv.OtelLabelsSignals {
+		if s.Kind == models.OtelLabelsInstrumentor && !s.StreamingOnly {
+			return true
+		}
+	}
+	return false
+}
+
 // hasOtelLabelsRung reports whether the repo reached a rung, through a library
 // call or through the label keys written by hand.
 func hasOtelLabelsRung(inv models.RepoInventory, kind models.OtelLabelsSignalKind) bool {
 	if hasOtelLabelsSignal(inv, kind) {
+		return true
+	}
+	if otelInstrumentorRungs[kind] && otelInstrumentorCredited(inv) {
 		return true
 	}
 	keys, ok := otelLabelsRungKeys[kind]
@@ -1935,9 +1979,13 @@ func hasOtelLabelsRung(inv models.RepoInventory, kind models.OtelLabelsSignalKin
 // imported in code. Either is enough. Recon reads only the root manifests, so a
 // monorepo that declares the library in a nested manifest is visible only
 // through its import. trustabl.* keys written by hand count too (see
-// otelLabelsRungKeys).
+// otelLabelsRungKeys). So does agent-reliability-otel-instrumentation, declared
+// in a manifest or lock file or called through its OpenAI Agents instrumentor,
+// in a repo that uses OpenAI Agents (see otelInstrumentorCredited).
 func PredRepoOtelLabelsInstalled(want bool, p models.RepoProfile, inv models.RepoInventory) bool {
-	installed := len(p.OtelLabelsDeclaredIn) > 0 || hasOtelLabelsRung(inv, models.OtelLabelsImport)
+	installed := len(p.OtelLabelsDeclaredIn) > 0 ||
+		(len(p.OtelInstrumentationDeclaredIn) > 0 && usesOpenAIAgents(inv)) ||
+		hasOtelLabelsRung(inv, models.OtelLabelsImport)
 	return installed == want
 }
 
@@ -2570,7 +2618,8 @@ func PredRepoJudgeModelFloatingAlias(inv models.RepoInventory) bool {
 // PredRepoOtelSpanAttrsMissing implements repo_otel_span_attrs_missing: true when
 // no non-test code writes any listed key to a span by hand. A started
 // agent-reliability-otel-labels run counts as a write of trustabl.run_id, which
-// run.mark_start stamps on the root span.
+// run.mark_start stamps on the root span, and so does an OpenAI Agents
+// instrumentor call (agent-reliability-otel-instrumentation).
 func PredRepoOtelSpanAttrsMissing(keys []string, inv models.RepoInventory) bool {
 	for _, k := range keys {
 		for _, w := range inv.SpanAttrWrites {
@@ -2582,6 +2631,16 @@ func PredRepoOtelSpanAttrsMissing(keys []string, inv models.RepoInventory) bool 
 			for _, s := range inv.OtelLabelsSignals {
 				if s.Kind == models.OtelLabelsRunStart && !s.TestOrigin {
 					return false
+				}
+			}
+			// The OpenAI Agents instrumentor stamps run_id on its run span: the
+			// same credit as the ladder (OpenAI Agents repo, not streaming-only),
+			// from non-test code like every other write counted here.
+			if usesOpenAIAgents(inv) {
+				for _, s := range inv.OtelLabelsSignals {
+					if s.Kind == models.OtelLabelsInstrumentor && !s.StreamingOnly && !s.TestOrigin {
+						return false
+					}
 				}
 			}
 		}

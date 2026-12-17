@@ -1,0 +1,4 @@
+openai-agents
+opentelemetry-sdk
+opentelemetry-exporter-otlp
+agent-reliability-otel-instrumentation
