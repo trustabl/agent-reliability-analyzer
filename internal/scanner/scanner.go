@@ -167,6 +167,9 @@ func Run(cfg Config) (models.ScanResult, error) {
 	repoLabel := src.RemoteURL
 	if repoLabel == "" {
 		repoLabel = src.RootPath
+		if src.DisplayPath != "" {
+			repoLabel = src.DisplayPath
+		}
 	}
 
 	// idLabel is the *stable* identity component folded into ScanID. For a
@@ -179,6 +182,9 @@ func Run(cfg Config) (models.ScanResult, error) {
 	idLabel := src.RemoteURL
 	if idLabel == "" {
 		idLabel = filepath.Base(src.RootPath)
+		if src.DisplayPath != "" {
+			idLabel = filepath.Base(src.DisplayPath)
+		}
 	}
 
 	// Step 1: recon (cheap, no AST)

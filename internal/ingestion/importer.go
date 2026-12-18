@@ -24,10 +24,15 @@ const cloneTimeout = 120 * time.Second
 
 // Source is a resolved input ready to hand to the Normalizer.
 type Source struct {
-	RootPath  string // absolute path on disk
-	IsRemote  bool
-	RemoteURL string // empty if local
-	Cleanup   func() // no-op for local; rm -rf temp dir for remote
+	RootPath string // absolute path on disk, with a symlinked root resolved so the walk can enter it
+	// DisplayPath is the absolute path the user gave (not symlink-resolved). It
+	// feeds the report's Repo label and the basename-derived ScanID so those stay
+	// the same whether the target is a link or its real directory is named
+	// differently. Equal to RootPath unless the root is a symlink. Local only.
+	DisplayPath string
+	IsRemote    bool
+	RemoteURL   string // empty if local
+	Cleanup     func() // no-op for local; rm -rf temp dir for remote
 }
 
 // Resolve takes the user's --target argument and returns a Source.
@@ -100,10 +105,24 @@ func openLocal(target string) (*Source, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("%s is not a directory", abs)
 	}
+	// filepath.WalkDir Lstats its root: a root that is itself a symlink is seen
+	// as a non-directory and the walk yields nothing. Resolve the root (only its
+	// final component needs it; os.Stat above already followed the link, so a
+	// broken link has errored out) so the walk enters the real directory. Links
+	// inside the tree are deliberately NOT followed; see Normalize.
+	root := abs
+	if li, lerr := os.Lstat(abs); lerr == nil && li.Mode()&os.ModeSymlink != 0 {
+		real, rerr := filepath.EvalSymlinks(abs)
+		if rerr != nil {
+			return nil, fmt.Errorf("resolve symlinked target %s: %w", abs, rerr)
+		}
+		root = real
+	}
 	return &Source{
-		RootPath: abs,
-		IsRemote: false,
-		Cleanup:  func() {},
+		RootPath:    root,
+		DisplayPath: abs,
+		IsRemote:    false,
+		Cleanup:     func() {},
 	}, nil
 }
 
