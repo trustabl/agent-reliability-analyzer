@@ -138,3 +138,30 @@ func TestMatch_OnDepFiresPerDependency(t *testing.T) {
 		}
 	}
 }
+
+// TestSeverityOf_Malware: an OSV malware record carries no CVSS vector, so it
+// used to fall back to medium. A MAL- id, or a MAL- alias, is critical; every
+// other record keeps its CVSS bucket, and a non-MAL record with no score keeps
+// the medium fallback.
+func TestSeverityOf_Malware(t *testing.T) {
+	const crit = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" // 9.8
+	const low = "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N"  // 3.3
+	cases := []struct {
+		name string
+		rec  Record
+		want models.Severity
+	}{
+		{"MAL id, no CVSS", Record{ID: "MAL-2026-21771"}, models.SeverityCritical},
+		{"MAL alias on a GHSA record, no CVSS", Record{ID: "GHSA-aaaa-bbbb-cccc", Aliases: []string{"MAL-2026-1"}}, models.SeverityCritical},
+		{"MAL id wins over a low CVSS score", Record{ID: "MAL-2026-2", Severity: []Severity{{Type: "CVSS_V3", Score: low}}}, models.SeverityCritical},
+		{"CVE with critical CVSS unchanged", Record{ID: "GHSA-1", Aliases: []string{"CVE-2024-1"}, Severity: []Severity{{Type: "CVSS_V3", Score: crit}}}, models.SeverityCritical},
+		{"CVE with low CVSS unchanged", Record{ID: "GHSA-2", Severity: []Severity{{Type: "CVSS_V3", Score: low}}}, models.SeverityLow},
+		{"non-MAL, no CVSS keeps medium", Record{ID: "PYSEC-2024-1", Aliases: []string{"CVE-2024-2"}}, models.SeverityMedium},
+		{"MAL only mid-string is not malware", Record{ID: "GHSA-MAL-1"}, models.SeverityMedium},
+	}
+	for _, c := range cases {
+		if got := severityOf(c.rec); got != c.want {
+			t.Errorf("%s: severityOf = %q, want %q", c.name, got, c.want)
+		}
+	}
+}

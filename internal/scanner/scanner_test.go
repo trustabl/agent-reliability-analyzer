@@ -15,7 +15,10 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/trustabl/trustabl/internal/cyclonedx"
 	"github.com/trustabl/trustabl/internal/models"
+	"github.com/trustabl/trustabl/internal/review"
+	"github.com/trustabl/trustabl/internal/sarif"
 	"github.com/trustabl/trustabl/internal/scanner"
 )
 
@@ -359,6 +362,180 @@ func TestScan_VulnScan_MCPConfigPins(t *testing.T) {
 			t.Errorf("want one vulnerability against requirements.txt, got %+v", res.Vulnerabilities)
 		}
 	})
+}
+
+// TestScan_VulnScan_MalwareSeverityInEveryOutput: a malware record has no CVSS
+// vector and used to read as medium. It is critical in the result, the finding,
+// the human report, the JSON, the SARIF and the --bom-out VEX; a normal CVE
+// record keeps its CVSS bucket and a non-MAL record with no score keeps medium.
+func TestScan_VulnScan_MalwareSeverityInEveryOutput(t *testing.T) {
+	cacheDir := t.TempDir()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	add := func(name, body string) {
+		w, _ := zw.Create(name)
+		_, _ = w.Write([]byte(body))
+	}
+	add("MAL-2026-21771.json", `{"id":"MAL-2026-21771","summary":"Malicious code in zotero-mcp-server (PyPI)","affected":[{"package":{"ecosystem":"PyPI","name":"zotero-mcp-server"},"versions":["0.18.1"]}]}`)
+	add("GHSA-cve0-test-0001.json", `{"id":"GHSA-cve0-test-0001","aliases":["CVE-2024-0001"],"summary":"cvss lib","severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}],"affected":[{"package":{"ecosystem":"PyPI","name":"cvsslib"},"versions":["1.0.0"]}]}`)
+	add("PYSEC-2024-1.json", `{"id":"PYSEC-2024-1","aliases":["CVE-2024-0002"],"summary":"no score lib","affected":[{"package":{"ecosystem":"PyPI","name":"noscorelib"},"versions":["1.0.0"]}]}`)
+	_ = zw.Close()
+	if err := os.WriteFile(filepath.Join(cacheDir, "PyPI.zip"), buf.Bytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "requirements.txt"),
+		[]byte("zotero-mcp-server==0.18.1\ncvsslib==1.0.0\nnoscorelib==1.0.0\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := scanner.Run(scanner.Config{
+		Target: dir, RulesFS: rulesFixture(t),
+		VulnScan: true, VulnNoUpdate: true, VulnCacheDir: cacheDir,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	byID := map[string]models.Severity{}
+	for _, v := range res.Vulnerabilities {
+		byID[v.ID] = v.Severity
+	}
+	if byID["MAL-2026-21771"] != models.SeverityCritical {
+		t.Errorf("result: MAL severity = %q, want critical", byID["MAL-2026-21771"])
+	}
+	if byID["GHSA-cve0-test-0001"] != models.SeverityHigh {
+		t.Errorf("result: CVSS 7.5 record severity = %q, want high (unchanged)", byID["GHSA-cve0-test-0001"])
+	}
+	if byID["PYSEC-2024-1"] != models.SeverityMedium {
+		t.Errorf("result: no-CVSS non-MAL severity = %q, want medium (unchanged)", byID["PYSEC-2024-1"])
+	}
+	findingSev := map[string]models.Severity{}
+	for _, f := range res.Findings {
+		findingSev[f.RuleID] = f.Severity
+	}
+	if findingSev["MAL-2026-21771"] != models.SeverityCritical {
+		t.Errorf("finding: MAL severity = %q, want critical", findingSev["MAL-2026-21771"])
+	}
+	if findingSev["CVE-2024-0001"] != models.SeverityHigh || findingSev["CVE-2024-0002"] != models.SeverityMedium {
+		t.Errorf("findings: CVE severities = %q / %q, want high / medium", findingSev["CVE-2024-0001"], findingSev["CVE-2024-0002"])
+	}
+
+	// Human report: the MAL finding is listed under critical.
+	human := (&review.Renderer{NoColor: true}).Render(res)
+	if !humanLineCritical(human, "MAL-2026-21771") {
+		t.Errorf("human report does not show MAL-2026-21771 as CRIT:\n%s", human)
+	}
+
+	// JSON.
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Vulnerabilities []struct{ ID, Severity string } `json:"vulnerabilities"`
+		Findings        []struct {
+			RuleID   string `json:"rule_id"`
+			Severity string `json:"severity"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	jsonOK := 0
+	for _, v := range doc.Vulnerabilities {
+		if v.ID == "MAL-2026-21771" && v.Severity == "critical" {
+			jsonOK++
+		}
+	}
+	for _, f := range doc.Findings {
+		if f.RuleID == "MAL-2026-21771" && f.Severity == "critical" {
+			jsonOK++
+		}
+	}
+	if jsonOK != 2 {
+		t.Errorf("JSON: MAL record is critical in %d of 2 places (vulnerabilities[], findings[])", jsonOK)
+	}
+
+	// SARIF: critical maps to rule level error with security-severity 9.0.
+	var sdoc struct {
+		Runs []struct {
+			Tool struct {
+				Driver struct {
+					Rules []struct {
+						ID                   string         `json:"id"`
+						Properties           map[string]any `json:"properties"`
+						DefaultConfiguration struct {
+							Level string `json:"level"`
+						} `json:"defaultConfiguration"`
+					} `json:"rules"`
+				} `json:"driver"`
+			} `json:"tool"`
+			Results []struct {
+				RuleID string `json:"ruleId"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(sarif.Render(res, "test"), &sdoc); err != nil {
+		t.Fatal(err)
+	}
+	sawResult, sawRule := false, false
+	for _, run := range sdoc.Runs {
+		for _, r := range run.Results {
+			if r.RuleID == "MAL-2026-21771" {
+				sawResult = true
+			}
+		}
+		for _, r := range run.Tool.Driver.Rules {
+			if r.ID == "MAL-2026-21771" {
+				sawRule = true
+				if r.DefaultConfiguration.Level != "error" {
+					t.Errorf("SARIF: MAL level = %q, want error", r.DefaultConfiguration.Level)
+				}
+				if got := r.Properties["security-severity"]; got != "9.0" {
+					t.Errorf("SARIF: MAL security-severity = %v, want 9.0", got)
+				}
+			}
+		}
+	}
+	if !sawResult || !sawRule {
+		t.Errorf("SARIF: MAL result/rule missing (result=%v rule=%v)", sawResult, sawRule)
+	}
+
+	// --bom-out VEX: the CycloneDX vulnerability rating.
+	var bom struct {
+		Vulnerabilities []struct {
+			ID      string `json:"id"`
+			Ratings []struct {
+				Severity string `json:"severity"`
+			} `json:"ratings"`
+		} `json:"vulnerabilities"`
+	}
+	if err := json.Unmarshal(cyclonedx.Render(res.Dependencies, res.Vulnerabilities, "test"), &bom); err != nil {
+		t.Fatal(err)
+	}
+	sawBOM := false
+	for _, v := range bom.Vulnerabilities {
+		if v.ID == "MAL-2026-21771" {
+			sawBOM = true
+			if len(v.Ratings) != 1 || v.Ratings[0].Severity != "critical" {
+				t.Errorf("BOM VEX: MAL rating = %+v, want critical", v.Ratings)
+			}
+		}
+	}
+	if !sawBOM {
+		t.Error("BOM VEX: MAL vulnerability missing")
+	}
+}
+
+// humanLineCritical reports whether the human report shows id on a line that
+// also carries the CRIT badge (the finding line has both badge and rule id).
+func humanLineCritical(report, id string) bool {
+	for _, ln := range strings.Split(report, "\n") {
+		if strings.Contains(ln, id) && strings.Contains(ln, "CRIT") {
+			return true
+		}
+	}
+	return false
 }
 
 // rulesFixture returns the Phase-1 interim rule packs for tests.

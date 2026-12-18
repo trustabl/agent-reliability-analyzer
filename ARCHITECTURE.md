@@ -1061,7 +1061,8 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   pins to the cache at any age (offline) — and matches every
   concretely-pinned `DepRef` against it: per-ecosystem version semantics (PEP 440
   for pypi, semver for the rest), the OSV introduced/fixed/last_affected range
-  algorithm, and a CVSS 3.x base-score → severity bucketing. Each hit becomes a
+  algorithm, and a CVSS 3.x base-score → severity bucketing (a malware record, whose
+  id or alias starts with `MAL-`, is always critical: it carries no CVSS score). Each hit becomes a
   `models.DepVuln` on `ScanResult.Vulnerabilities` **and** a synthesized
   `models.Finding` (the advisory ID as the rule id, the first fixed version in the
   suggested-fix text) so vulnerabilities flow through the normal severity gate,
