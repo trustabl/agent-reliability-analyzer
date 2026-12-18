@@ -299,9 +299,30 @@ func normalizeVersion(ecosystem, v string) string {
 	return v
 }
 
-// severityOf buckets an OSV record's CVSS score into a trustabl Severity. With
-// no score it defaults to medium (a real vuln with unknown severity is not info).
+// isMalware reports whether an OSV record describes a malicious package rather
+// than a vulnerability: an OpenSSF malicious-packages record has a MAL- id, and
+// other databases' advisories for the same package (GHSA, OSV imports) carry
+// that MAL- id as an alias. These records never have a CVSS vector.
+func isMalware(rec Record) bool {
+	if strings.HasPrefix(rec.ID, "MAL-") {
+		return true
+	}
+	for _, a := range rec.Aliases {
+		if strings.HasPrefix(a, "MAL-") {
+			return true
+		}
+	}
+	return false
+}
+
+// severityOf buckets an OSV record's CVSS score into a trustabl Severity. A
+// malware record is always critical: running a known-malicious package is never
+// a medium risk, and the record has no score to bucket. Otherwise, with no score
+// it defaults to medium (a real vuln with unknown severity is not info).
 func severityOf(rec Record) models.Severity {
+	if isMalware(rec) {
+		return models.SeverityCritical
+	}
 	best := -1.0
 	for _, s := range rec.Severity {
 		if score, ok := cvssBaseScore(s.Score); ok && score > best {

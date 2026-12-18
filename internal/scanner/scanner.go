@@ -548,7 +548,7 @@ func Run(cfg Config) (models.ScanResult, error) {
 	var vulnDBVersion string
 	if cfg.VulnScan {
 		// runVulnScan owns its two progress phases (resolve + scan).
-		v, ver, verr := runVulnScan(inventory.Dependencies, cfg.VulnNoUpdate, cfg.VulnCacheDir, rep)
+		v, ver, verr := runVulnScan(withMCPPinDeps(inventory.Dependencies, analysis.DiscoverMCPPinDeps(profile.Manifest)), cfg.VulnNoUpdate, cfg.VulnCacheDir, rep)
 		if verr != nil {
 			log.Verbosef("vuln-scan: %v (continuing without vuln findings)", verr)
 		} else {

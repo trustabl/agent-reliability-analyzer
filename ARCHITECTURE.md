@@ -1084,7 +1084,8 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   pins to the cache at any age (offline) — and matches every
   concretely-pinned `DepRef` against it: per-ecosystem version semantics (PEP 440
   for pypi, semver for the rest), the OSV introduced/fixed/last_affected range
-  algorithm, and a CVSS 3.x base-score → severity bucketing. Each hit becomes a
+  algorithm, and a CVSS 3.x base-score → severity bucketing (a malware record, whose
+  id or alias starts with `MAL-`, is always critical: it carries no CVSS score). Each hit becomes a
   `models.DepVuln` on `ScanResult.Vulnerabilities` **and** a synthesized
   `models.Finding` (the advisory ID as the rule id, the first fixed version in the
   suggested-fix text) so vulnerabilities flow through the normal severity gate,
@@ -1092,7 +1093,15 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   snapshot — the scan itself makes **no** OSV API call — so determinism holds; the
   snapshot version is folded into `ScanID` **only** when `--vuln-scan` is on,
   leaving default scans byte-identical. Coverage is honest about its bound: a
-  declared range (no lockfile to pin it) is skipped, not guessed.
+  declared range (no lockfile to pin it) is skipped, not guessed. Besides the
+  manifest BOM, the match input holds the packages that committed MCP client
+  configs launch at an exact version (`analysis.DiscoverMCPPinDeps`: `uvx`,
+  `uv tool run`, `pipx run`, `npx`, `bunx`, `pnpm dlx`, read with the MCPCFG-003
+  runner parser), each sourced to the config file and server line. They are
+  added by `withMCPPinDeps` in the scanner, which skips a package already
+  declared at the same version in a manifest, and are not part of
+  `ScanResult.Dependencies`, the BOM or the license scan. Docker images are not
+  matched (OSV has no image ecosystem).
 - **Slash command rules (CCMD-*)** — `slash_command` scope. `Registry.Run`
   visits each `SlashCommandDef` in `RepoInventory.SlashCommands` with the
   `SlashCommandDetector`s attached through `Registry.WithSlashCommand`;
