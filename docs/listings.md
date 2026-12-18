@@ -54,6 +54,7 @@ The MCP server is `io.github.trustabl/agent-reliability-analyzer`.
 | [awesome-ai-security](https://github.com/ottosulin/awesome-ai-security) ([#851](https://github.com/ottosulin/awesome-ai-security/pull/851)) | 11 Dec 2026 |
 | [TensorBlock awesome-mcp-servers](https://github.com/TensorBlock/awesome-mcp-servers) ([#9025](https://github.com/TensorBlock/awesome-mcp-servers/pull/9025)) | 11 Dec 2026 |
 | [awesome-ai-plugins](https://github.com/hashgraph-online/awesome-ai-plugins) ([#1803](https://github.com/hashgraph-online/awesome-ai-plugins/pull/1803)) | 11 Dec 2026 |
+| [awesome-codex-plugins](https://github.com/hashgraph-online/awesome-codex-plugins) ([#913](https://github.com/hashgraph-online/awesome-codex-plugins/pull/913)) | 12 Dec 2026 |
 
 ## Submitted, waiting on the maintainers
 
@@ -63,7 +64,6 @@ The MCP server is `io.github.trustabl/agent-reliability-analyzer`.
 | Vercel AI SDK tools registry | [vercel/ai#22206](https://github.com/vercel/ai/pull/22206) | 7 Oct 2026 |
 | Harness² | [harness2#96](https://github.com/google-research/harness2/issues/96) | 20 Oct 2026 |
 | OWASP GenAI Security Solutions Landscape | Submitted through the project's form | 1 Dec 2026 |
-| awesome-codex-plugins | [#913](https://github.com/hashgraph-online/awesome-codex-plugins/pull/913) | 10 Dec 2026 |
 | awesome-claude-code | [#3954](https://github.com/hesreallyhim/awesome-claude-code/issues/3954) | 11 Dec 2026 |
 
 Probe and Forge keep their own lists:
