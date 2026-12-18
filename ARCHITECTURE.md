@@ -925,6 +925,27 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   StartLine, Kind, Key); like `ObservabilitySignals` it is additive inventory
   and is **not** folded into `ScanID`.
 
+  `instrumentor` is a different kind of signal: one call that turns on the
+  runtime instrumentor of `agent-reliability-otel-instrumentation`, which writes
+  the labels itself (`otel_instrumentor.go`, `DiscoverOtelInstrumentors`). The
+  forms are `instrument("openai_agents", ...)` (positional or `framework=`),
+  `OpenAIAgentsInstrumentor().instrument(...)` and an instance held in a
+  variable; each name must be imported from `agent_reliability_otel_instrumentation`
+  in the file (aliases and module aliases resolve), and the framework must be the
+  literal `"openai_agents"`. A call is not a `run_start`, `tool_span` or `run_end`
+  signal, so nothing in the report claims a hand-written call. The ladder
+  predicates read it as all of the install, run-start, tool-span and run-end rungs
+  (`otelInstrumentorCredited`), and only when the repo's `SDKsDetected` holds
+  `openai_agents` and the signal is not `StreamingOnly` (the repo calls
+  `Runner.run_streamed` and no `run` / `run_sync`; the instrumentor wraps the
+  non-streaming entry point). The package named in a root `pyproject.toml`,
+  `requirements*.txt`, `Pipfile`, `Pipfile.lock`, `poetry.lock` or `uv.lock`
+  (`RepoProfile.OtelInstrumentationDeclaredIn`) credits the install rung under the
+  same SDK gate. A non-test instrumentor call also counts as a `trustabl.run_id` write for `repo_otel_span_attrs_missing` (OBS-016), under the same gate. `OBS-009..012` and `OBS-013` ignore the signal, `OBS-014` still
+  needs a `mark_reasoning` call, and no rule or schema change is involved.
+  A lock file for a repo that uses the instrumentor lists the labels package
+  transitively, which is why the call, not the lock entry, carries the credit.
+
   These signals are deliberately **not** `ObservabilitySignal`s.
   `agent-reliability-otel-labels` never creates a span, so folding it in would let an import
   satisfy `repo_has_observability` and a started `Run` satisfy
@@ -933,8 +954,9 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   recon: `detectOtelLabelsDeps` (`internal/ingestion/normalizer.go`) records
   the root manifests that name the package in
   `RepoProfile.OtelLabelsDeclaredIn`, separate from `ObsDeps` for the same
-  reason. A lock file counts here, unlike `ObsDeps`, because nothing depends on
-  `agent-reliability-otel-labels` transitively.
+  reason. A lock file counts here, unlike `ObsDeps`, because no observability package
+  depends on `agent-reliability-otel-labels` transitively (the instrumentation
+  package does; see the `instrumentor` signal below).
 
   Three repo-scope predicates read these facts and back the `OBS-006..008`
   ladder, each rule gated on `repo_observability_initialized: true` and firing

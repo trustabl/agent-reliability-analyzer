@@ -632,6 +632,13 @@ const (
 	// makes a missing reasoning label worth saying, so it is recorded only in a
 	// repo already carrying labels.
 	OtelLabelsReasoningConfig OtelLabelsSignalKind = "reasoning_config"
+	// OtelLabelsInstrumentor is a call that turns on the OpenAI Agents
+	// instrumentor of agent-reliability-otel-instrumentation:
+	// instrument("openai_agents", ...) or OpenAIAgentsInstrumentor().instrument(...).
+	// The instrumentor writes the run start, tool-span and run-end labels itself,
+	// so the OBS-006..008 ladder reads one such call as all three rungs (see
+	// rules.otelInstrumentorCredited). Key holds the framework.
+	OtelLabelsInstrumentor OtelLabelsSignalKind = "instrumentor"
 )
 
 // OtelLabelsSignal is one agent-reliability-otel-labels fact OBSERVED IN CODE.
@@ -660,7 +667,12 @@ type OtelLabelsSignal struct {
 	AttemptConst bool   `json:"attempt_const,omitempty"` // tool_span: attempt is an integer literal
 	SideEffect   string `json:"side_effect,omitempty"`   // tool_span: literal side_effect value
 	ExitReason   string `json:"exit_reason,omitempty"`   // run_end: literal exit_reason value
-	Key          string `json:"key,omitempty"`           // attr_literal: the trustabl.* key; reasoning_config: the option's name
+	Key          string `json:"key,omitempty"`           // attr_literal: the trustabl.* key; reasoning_config: the option's name; instrumentor: the framework
+	// StreamingOnly is set on an instrumentor signal when the repo streams its
+	// runs (Runner.run_streamed) and never calls Runner.run / run_sync. The
+	// instrumentor wraps only the non-streaming entry point, so nothing is
+	// labelled and the call earns no credit.
+	StreamingOnly bool `json:"streaming_only,omitempty"`
 	// ValueUnhashed is set on an attr_literal under trustabl.cot.* whose value
 	// could be the reasoning itself: a runtime value that is not visibly a hash.
 	ValueUnhashed bool `json:"value_unhashed,omitempty"`
@@ -733,8 +745,13 @@ type RepoProfile struct {
 	// OtelLabelsDeclaredIn lists the root manifests that declare
 	// agent-reliability-otel-labels, sorted. Separate from ObsDeps — see
 	// OtelLabelsSignal.
-	OtelLabelsDeclaredIn []string     `json:"otel_labels_declared_in,omitempty"`
-	Manifest             ScanManifest `json:"manifest"`
+	OtelLabelsDeclaredIn []string `json:"otel_labels_declared_in,omitempty"`
+	// OtelInstrumentationDeclaredIn lists the root manifests and lock files that
+	// name agent-reliability-otel-instrumentation, sorted. Kept apart from
+	// OtelLabelsDeclaredIn because the package labels only OpenAI Agents runs,
+	// so the ladder counts it only for a repo that uses that SDK.
+	OtelInstrumentationDeclaredIn []string     `json:"otel_instrumentation_declared_in,omitempty"`
+	Manifest                      ScanManifest `json:"manifest"`
 }
 
 // RepoInventory is the output of the inventory step.

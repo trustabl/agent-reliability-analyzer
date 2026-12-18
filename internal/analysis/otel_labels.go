@@ -96,6 +96,7 @@ func DiscoverOtelLabels(parsed []ParsedFile) []models.OtelLabelsSignal {
 			out = append(out, otelLabelsCallSignals(f.pf, f.lang, f.test, f.aliases)...)
 		}
 	}
+	out = append(out, DiscoverOtelInstrumentors(parsed)...)
 	if len(out) == 0 {
 		return nil
 	}
