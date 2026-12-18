@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"strings"
+	"unicode"
 
 	sitter "github.com/smacker/go-tree-sitter"
 
@@ -195,6 +196,12 @@ func (e *taintEngine) pySinks(call *sitter.Node, st taintState) {
 	case c == "sqlalchemy.text" || c == "sqlalchemy.sql.text" || (recvNode != nil && sqlMethods[meth] && meth != "query" && meth != "raw" && meth != "unsafe" && !nonSQLReceiver(recvText)):
 		e.hit(models.SinkSQLExecute, raw, append(first(), kwNodes(kw, "sql", "query", "statement", "operation")...), st, false, line)
 		return
+	case c == "jinja2.Template" || c == "jinja2.environment.Template":
+		e.hit(models.SinkTemplateSource, raw, append(first(), kwNodes(kw, "source")...), st, false, line)
+		return
+	case c == "flask.render_template_string" || c == "flask.templating.render_template_string":
+		e.hit(models.SinkTemplateSource, raw, append(first(), kwNodes(kw, "source")...), st, false, line)
+		return
 	case c == "open" || c == "io.open" || c == "codecs.open":
 		class := models.SinkPathIO
 		mode := ""
@@ -215,6 +222,17 @@ func (e *taintEngine) pySinks(call *sitter.Node, st taintState) {
 	}
 	if class, ok := pyOSPathIO[c]; ok {
 		e.hit(class, raw, pos, st, false, line)
+		return
+	}
+	if recvNode != nil && meth == "from_string" && !classReceiverOutsideJinja(recvNode, e) {
+		// Jinja Environment, SandboxedEnvironment and NativeEnvironment. The receiver type is not
+		// checked: from_string is matched on any receiver except a bare CamelCase name (a
+		// capitalized name with a lowercase letter, such as Recipe) that is not imported from
+		// jinja2, which is taken to be a class; an all-caps constant such as JINJA_ENV and a dotted
+		// receiver such as models.Recipe are matched, so another object with a from_string method
+		// is still reported. A sandboxed environment still exposes the render context to the
+		// template.
+		e.hit(models.SinkTemplateSource, raw, append(first(), kwNodes(kw, "source")...), st, false, line)
 		return
 	}
 	if recvNode != nil {
@@ -314,4 +332,20 @@ func (e *taintEngine) reflectSinks(fn *sitter.Node, c, raw string, firstArg []*s
 			}
 		}
 	}
+}
+
+// classReceiverOutsideJinja reports a receiver that is a bare CamelCase identifier (an uppercase
+// first letter and at least one lowercase letter) not resolving into jinja2: a classmethod-style
+// call such as Recipe.from_string, not a template environment instance. An all-caps name such as
+// JINJA_ENV is a module constant that may hold an environment and is not skipped.
+func classReceiverOutsideJinja(recv *sitter.Node, e *taintEngine) bool {
+	if recv.Type() != "identifier" {
+		return false
+	}
+	name := astutil.NodeText(recv, e.src)
+	if name == "" || !unicode.IsUpper([]rune(name)[0]) || !strings.ContainsFunc(name, unicode.IsLower) {
+		return false
+	}
+	c := e.canon(name)
+	return c != "jinja2" && !strings.HasPrefix(c, "jinja2.")
 }

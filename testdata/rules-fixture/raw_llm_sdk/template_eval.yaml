@@ -1,0 +1,78 @@
+policy:
+  id: raw_llm_sdk_template_eval
+  name: Outside text evaluated as a Jinja template
+  category: raw_llm_sdk
+  description: >
+    Rules for Python code that hands outside text to a Jinja-style template engine as the
+    template itself: model output passed as template text, and an Airflow operator that renders
+    its already-rendered template fields a second time. The pack loads for any scan, so each
+    rule's own predicate does the gating.
+
+rules:
+  - id: RAW-004
+    title: Model output is used as a template
+    severity: high
+    confidence: 0.4
+    language: python
+    applies_to:
+      - raw_llm_sdk
+    scope: repo
+    match:
+      repo_llm_output_reaches_template_source: true
+    explanation: >
+      The result of a chat-model call (the OpenAI chat, completions and responses calls, the
+      Anthropic messages call, Gemini `generate_content`, LiteLLM, Ollama, or `invoke` on a
+      model object) reaches the template text of `jinja2.Template`, `from_string`, or Flask
+      `render_template_string` in the same function, alone or joined with other text. Jinja
+      templates run code, so a crafted reply, or a document the model read, runs as template
+      code with access to everything in the render context. NVD record CVE-2026-120353
+      describes Apache Airflow decorators that rendered already-rendered text a second time as
+      a Jinja template; the pack cites it for the class of outside text evaluated as a
+      template and for nothing more. The finding sits on the template call.
+      Limits of this check: a single function is read. A value passed to a helper that builds
+      the template is not found, and a model call made in a helper is not found. Model calls
+      are matched by name from a fixed list, so a wrapper with another name is not a source.
+      Text joined into the template with an f-string, `+`, `.format` or `%` still counts.
+      `from_string` is matched on any receiver except a bare CamelCase name (a capitalized
+      name with a lowercase letter, such as `Recipe`) that is not imported from jinja2, which
+      is taken to be a class; an all-caps constant such as `JINJA_ENV` and a dotted receiver
+      such as `models.Recipe` are matched, so another object with a `from_string` method is
+      still reported. An `if` test on the value that raises or returns ends the flow. A
+      SandboxedEnvironment is still reported: the sandbox limits attribute access but not what
+      the render context exposes. `get_template`, `render_template` and `string.Template` are
+      not read. Files under test paths are not judged.
+    fix: >
+      Keep the template constant and pass model text in as a value, as in
+      `Template("Summary: {{ text }}").render(text=reply)`. Never build the template from
+      model output. If users must author templates, load reviewed files with `get_template`
+      and keep connections and secrets out of the render context.
+
+  - id: RAW-005
+    title: An Airflow operator renders its template fields again in execute
+    severity: high
+    confidence: 0.6
+    language: python
+    applies_to:
+      - raw_llm_sdk
+    scope: repo
+    match:
+      repo_template_fields_rendered_in_execute: true
+    explanation: >
+      Airflow renders an operator's template fields before it calls `execute()`. A
+      `render_template_fields` call inside `execute()` evaluates the already-rendered values
+      as templates a second time, so text the first pass inserted (a dag-run conf value, an
+      upstream XCom, a support ticket) runs as template code with the task context, including
+      connections and variables. NVD record CVE-2026-120353 describes this in the Apache
+      Airflow TaskFlow decorators, and apache/airflow pull request 76244 fixed it by rendering
+      only the value the callable returned. The finding sits on the call.
+      Limits of this check: only a direct call in the body of a method named `execute`,
+      defined in a class in a file that imports airflow, is read. A call made through a helper
+      is not followed, and a call in a nested function is not counted. A guard that skips
+      already-rendered fields is not recognised. A custom operator that sets new field values
+      before rendering them is reported and may be a false positive. Files under test paths
+      are not judged.
+    fix: >
+      Remove the call: Airflow has already rendered the fields. If a value produced inside
+      `execute()` needs templating, render that one value with
+      `self.render_template(value, context)`. If a value needs templating before the task
+      runs, add it to `template_fields` so the runner renders it once.

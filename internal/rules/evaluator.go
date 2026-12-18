@@ -325,6 +325,9 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoSourceReachesSink != nil && len(e.RepoSourceReachesSink.RepoFlowsFor(inv)) == 0 {
 		return false
 	}
+	if e.RepoLLMOutputReachesTemplateSource != nil && PredRepoLLMOutputReachesTemplateSource(inv) != *e.RepoLLMOutputReachesTemplateSource {
+		return false
+	}
 	if e.RepoMCPServerBindsAllInterfacesUnprotected != nil && (len(inv.MCPServerBinds) > 0) != *e.RepoMCPServerBindsAllInterfacesUnprotected {
 		return false
 	}
@@ -704,6 +707,9 @@ func (e MatchExpr) EvaluateTool(t models.ToolDef, pf analysis.ParsedFile) bool {
 	if e.ToolParamReachesReflectCall != nil && PredToolParamReachesReflectCall(t) != *e.ToolParamReachesReflectCall {
 		return false
 	}
+	if e.ToolParamReachesTemplateSource != nil && PredToolParamReachesTemplateSource(t) != *e.ToolParamReachesTemplateSource {
+		return false
+	}
 	if e.ToolDecoratorKwargValue != nil && !PredToolDecoratorKwargValue(*e.ToolDecoratorKwargValue, t) {
 		return false
 	}
@@ -740,9 +746,10 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"tool_credential_header_follows_redirects": true,
 		"tool_decorator_kwarg_value":               true, "tool_decorator_kwarg_present": true,
 		"tool_claim_use": true, "tool_description_has_hidden_text": true,
-		"tool_source_reaches_sink":        true,
-		"tool_flow_reaches_sink":          true,
-		"tool_param_reaches_reflect_call": true,
+		"tool_source_reaches_sink":           true,
+		"tool_flow_reaches_sink":             true,
+		"tool_param_reaches_reflect_call":    true,
+		"tool_param_reaches_template_source": true,
 	},
 	models.ScopeAgent: {
 		"agent_class": true, "agent_kwarg_present": true, "agent_kwarg_missing": true,
@@ -893,6 +900,9 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"repo_managed_mcp_skills_without_rule":             true,
 		"repo_frontmcp_vercel_build_affected_version":      true,
 		"repo_otel_exporter_literal_credential":            true,
+		"repo_ai_message_rendered_as_html":                 true,
+		"repo_llm_output_reaches_template_source":          true,
+		"repo_template_fields_rendered_in_execute":         true,
 		"repo_mcp_listen_without_host":                     true,
 		"repo_jwt_issuer_from_token":                       true,
 		"repo_http_host_only_local_gate":                   true,
@@ -940,6 +950,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.ToolSourceReachesSink != nil, "tool_source_reaches_sink")
 	add(e.ToolFlowReachesSink != nil, "tool_flow_reaches_sink")
 	add(e.ToolParamReachesReflectCall != nil, "tool_param_reaches_reflect_call")
+	add(e.ToolParamReachesTemplateSource != nil, "tool_param_reaches_template_source")
 	add(e.ToolDecoratorKwargValue != nil, "tool_decorator_kwarg_value")
 	add(len(e.ToolDecoratorKwargPresent) > 0, "tool_decorator_kwarg_present")
 	add(len(e.ToolClaimUse) > 0, "tool_claim_use")
@@ -1072,6 +1083,9 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoManagedMCPSkillsWithoutRule != nil, "repo_managed_mcp_skills_without_rule")
 	add(e.RepoFrontmcpVercelBuildAffectedVersion != nil, "repo_frontmcp_vercel_build_affected_version")
 	add(e.RepoOtelExporterLiteralCredential != nil, "repo_otel_exporter_literal_credential")
+	add(e.RepoAIMessageRenderedAsHTML != nil, "repo_ai_message_rendered_as_html")
+	add(e.RepoLLMOutputReachesTemplateSource != nil, "repo_llm_output_reaches_template_source")
+	add(e.RepoTemplateFieldsRenderedInExecute != nil, "repo_template_fields_rendered_in_execute")
 	add(e.RepoMCPListenWithoutHost != nil, "repo_mcp_listen_without_host")
 	add(e.RepoJWTIssuerFromToken != nil, "repo_jwt_issuer_from_token")
 	add(e.RepoHTTPHostOnlyLocalGate != nil, "repo_http_host_only_local_gate")

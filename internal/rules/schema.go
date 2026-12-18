@@ -84,6 +84,9 @@ type MatchExpr struct {
 	// ToolParamReachesReflectCall (schema 54): a parameter picks the attribute, method or module a call
 	// resolves; the reflect_call sink of the same taint pass.
 	ToolParamReachesReflectCall *bool `yaml:"tool_param_reaches_reflect_call,omitempty"`
+	// ToolParamReachesTemplateSource (schema 63): a parameter reaches the template text of a
+	// Jinja or Flask template call; the template_source sink of the same taint pass.
+	ToolParamReachesTemplateSource *bool `yaml:"tool_param_reaches_template_source,omitempty"`
 
 	// Tool-scope decorator predicates
 	ToolDecoratorKwargValue   *ToolDecoratorKwargValueExpr `yaml:"tool_decorator_kwarg_value,omitempty"`
@@ -279,6 +282,13 @@ type MatchExpr struct {
 	RepoOtelExporterLiteralCredential       *bool `yaml:"repo_otel_exporter_literal_credential,omitempty"`
 	SkillFileCharsetHazard                  *bool `yaml:"skill_file_charset_hazard,omitempty"`
 	ToolUpdateOmissionUnstated              *bool `yaml:"tool_update_omission_unstated,omitempty"`
+	// Static batch 17 (schema 63). repo_ai_message_rendered_as_html reads the MCPCodeFact kind
+	// ai_message_raw_html (VAI-202); repo_template_fields_rendered_in_execute reads the kind
+	// template_fields_rendered_in_execute (RAW-005); repo_llm_output_reaches_template_source reads
+	// RepoInventory.RepoFlows with source llm_output and sink template_source (RAW-004).
+	RepoAIMessageRenderedAsHTML         *bool `yaml:"repo_ai_message_rendered_as_html,omitempty"`
+	RepoLLMOutputReachesTemplateSource  *bool `yaml:"repo_llm_output_reaches_template_source,omitempty"`
+	RepoTemplateFieldsRenderedInExecute *bool `yaml:"repo_template_fields_rendered_in_execute,omitempty"`
 	// Static batch 11 (schema 57). Each reads the MCPCodeFact kind of the same meaning.
 	RepoHTTPHostOnlyLocalGate         *bool `yaml:"repo_http_host_only_local_gate,omitempty"`
 	RepoAllowlistHelperSkipsMissingID *bool `yaml:"repo_allowlist_helper_skips_missing_id,omitempty"`

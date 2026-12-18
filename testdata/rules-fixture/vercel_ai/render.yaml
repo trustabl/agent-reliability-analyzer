@@ -1,0 +1,57 @@
+policy:
+  id: vercel_ai_render
+  name: Vercel AI SDK chat messages rendered as raw HTML
+  category: vercel_ai
+  description: >
+    Repo-scoped rules for React and DOM code that inserts a chat message from the Vercel AI
+    SDK into the page as raw HTML. The message value is tracked within one file.
+
+rules:
+  - id: VAI-202
+    title: A chat message from the AI SDK is inserted into the page as raw HTML
+    severity: high
+    confidence: 0.5
+    language: typescript
+    applies_to:
+      - vercel_ai
+    scope: repo
+    match:
+      repo_ai_message_rendered_as_html: true
+    explanation: >
+      A message value from the Vercel AI SDK (the messages field of useChat, the completion
+      field of useCompletion, an item or part read from them, or a parameter or destructured
+      prop annotated directly with an SDK message type such as UIMessage) reaches
+      dangerouslySetInnerHTML, innerHTML, outerHTML, insertAdjacentHTML or document.write
+      without a sanitizer, or is the children of a JSX element whose rehypePlugins list names
+      rehype-raw with no rehype-sanitize after it. A reply is text the model was steered into
+      writing, including by a document, web page or tool result it read, so script in it runs
+      in the user's page with the user's session, and in an Electron app it can reach the
+      host. GitHub advisory GHSA-3rvg-qxwg-f3c6 (CVE-2026-137469) describes this in SiYuan's
+      AI chat panel, which rendered the final assistant reply as unsanitised HTML; the pack
+      cites it for the class of an AI reply shown as raw HTML and for nothing more. The
+      finding sits on the sink.
+      Limits of this check: names are tracked within one file, and a tracked name counts
+      anywhere in that file; a .length read is a number and does not count. Markup built in
+      another file and passed in as a string prop that is not typed as an SDK message is not
+      read. Type aliases and interfaces are not followed, whether declared in this file or
+      another (type Props = { message: UIMessage }, or a ChatMessage type built on UIMessage),
+      and neither are typed locals (const m: UIMessage = ...): only a parameter or
+      destructured prop annotated directly with an SDK message type, and the useChat and
+      useCompletion fields, are sources. Any JSX element whose rehypePlugins list names
+      rehype-raw is read, whether react-markdown, Streamdown or another component; a markdown
+      component without such a list is not read, whatever its default plugins. Plugins run in
+      list order, so rehype-sanitize counts only when it comes after rehype-raw. Vue and
+      Svelte templates and server-side rendering helpers are not read. Sanitizers are matched
+      by name (sanitize, DOMPurify.sanitize, sanitizeHtml, xss, escapeHtml): a custom
+      sanitizer with another name is reported, and a function named sanitize that does not
+      sanitize is trusted. A converter such as marked is not a sanitizer. The rule runs only
+      when the scan finds the Vercel AI SDK in code, in a TypeScript or JavaScript file that
+      imports from ai: a tool() or dynamicTool() call, a new ToolLoopAgent or
+      Experimental_Agent, or a generateText, streamText, generateObject or streamObject call
+      whose options pass tools. A repo that holds the chat UI alone, or whose model calls pass
+      no tools, is not judged. Files under test paths are not judged.
+    fix: >
+      Render the message as text, or through react-markdown without rehype-raw. If HTML is
+      required, pass it through DOMPurify.sanitize (or add rehype-sanitize after rehype-raw)
+      right before insertion, and keep links to an allowlist of schemes such as https and
+      mailto.

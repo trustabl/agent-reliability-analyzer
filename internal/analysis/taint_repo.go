@@ -21,6 +21,10 @@ import (
 //     or code-execution call (eval, exec, compile).
 //   - modeRepoResume (CSDK-209): a function parameter reaching the resume keyword of
 //     ClaudeAgentOptions.
+//   - modeRepoTemplate (RAW-004, static batch 17): the result of a chat-model SDK call reaching
+//     the template text of jinja2.Template, <recv>.from_string or flask.render_template_string. Its
+//     own prefilter needs a model-call marker and a template marker; modeRepoLLM's prefilter
+//     is unchanged, so a template call never adds RAW-003 flows.
 //   - modeSkill (CSKILL-094): a secret-named environment value reaching print or a stdout write
 //     in a skill script. See SkillScriptPrintsSecret.
 //
@@ -30,6 +34,9 @@ import (
 var (
 	repoLLMMarkers  = []string{".completions.create", ".messages.create", ".responses.create", "generate_content", "litellm", "ollama", ".invoke(", ".ainvoke(", "ChatCompletion"}
 	repoSinkMarkers = []string{"subprocess", "os.system", "os.popen", "os.spawn", "eval(", "exec(", "compile(", "create_subprocess", "pty.spawn"}
+	// repoTemplateMarkers gate modeRepoTemplate. The module names stand in for the callees, so an
+	// import alias (from jinja2 import Template as T) still passes.
+	repoTemplateMarkers = []string{"jinja2", "render_template_string", "from_string("}
 )
 
 func containsAnyBytes(b []byte, words []string) bool {
@@ -41,7 +48,7 @@ func containsAnyBytes(b []byte, words []string) bool {
 	return false
 }
 
-// DiscoverRepoFlows returns the flows of the two repo-scope modes over the Python files, sorted
+// DiscoverRepoFlows returns the flows of the three repo-scope modes over the Python files, sorted
 // by path and sink line.
 func DiscoverRepoFlows(py []ParsedFile) []models.RepoFlow {
 	var out []models.RepoFlow
@@ -51,7 +58,8 @@ func DiscoverRepoFlows(py []ParsedFile) []models.RepoFlow {
 		}
 		llm := containsAnyBytes(pf.Source, repoLLMMarkers) && containsAnyBytes(pf.Source, repoSinkMarkers)
 		resume := bytes.Contains(pf.Source, []byte("ClaudeAgentOptions")) && bytes.Contains(pf.Source, []byte("resume"))
-		if !llm && !resume {
+		tmpl := containsAnyBytes(pf.Source, repoLLMMarkers) && containsAnyBytes(pf.Source, repoTemplateMarkers)
+		if !llm && !resume && !tmpl {
 			continue
 		}
 		fc := newTaintFileCtx(pf)
@@ -64,6 +72,9 @@ func DiscoverRepoFlows(py []ParsedFile) []models.RepoFlow {
 			}
 			if resume {
 				out = append(out, fc.pyFuncFlows(n, modeRepoResume)...)
+			}
+			if tmpl {
+				out = append(out, fc.pyFuncFlows(n, modeRepoTemplate)...)
 			}
 			return true
 		})

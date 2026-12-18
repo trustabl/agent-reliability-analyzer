@@ -167,4 +167,12 @@ package rules
 // repo_vite_dev_server_exposed_affected_version, repo_managed_mcp_skills_without_rule,
 // repo_frontmcp_vercel_build_affected_version and repo_otel_exporter_literal_credential. A binary below
 // 62 skips the rules that use them with META-005.
-const SupportedSchemaVersion = 62
+//
+// Schema 63 (static batch 17) adds four predicates: repo_ai_message_rendered_as_html and
+// repo_template_fields_rendered_in_execute (repo scope, MCPCodeFact kinds ai_message_raw_html and
+// template_fields_rendered_in_execute), repo_llm_output_reaches_template_source (repo scope,
+// RepoFlows) and tool_param_reaches_template_source (tool scope, TaintFlows). The last two read the
+// new template_source sink. The closed sink sets of tool_source_reaches_sink and
+// repo_source_reaches_sink do not gain it, so a binary below 63 skips the rules that use these
+// predicates with META-005 instead of rejecting the files that hold them.
+const SupportedSchemaVersion = 63
