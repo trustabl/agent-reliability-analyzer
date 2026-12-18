@@ -19,6 +19,8 @@
 
 # Agent Reliability Analyzer — find and fix AI agent reliability gaps
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-trustabl-agent-reliability-analyzer-2182178d/badge.svg)](https://www.tensorblock.co/mcp/servers/github-trustabl-agent-reliability-analyzer-2182178d)
+
 **Agent Reliability Analyzer** is Trustabl's open-source, deterministic scanner that finds and fixes agent reliability failures in AI agent code before it reaches production. Find what will make your AI agent fail — then fix it with one command.
 
 Deterministic static analysis for agent code, across nine SDKs and seven languages.

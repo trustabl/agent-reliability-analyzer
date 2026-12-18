@@ -25,11 +25,12 @@ func Recon(src *Source, onFile func(string)) (models.RepoProfile, error) {
 	langs := languagesFromManifest(manifest)
 	sdks := detectSDKDeps(src.RootPath)
 	return models.RepoProfile{
-		Languages:            langs,
-		SDKDeps:              sdks,
-		ObsDeps:              detectObsDeps(src.RootPath),
-		OtelLabelsDeclaredIn: detectOtelLabelsDeps(src.RootPath),
-		Manifest:             manifest,
+		Languages:                     langs,
+		SDKDeps:                       sdks,
+		ObsDeps:                       detectObsDeps(src.RootPath),
+		OtelLabelsDeclaredIn:          detectOtelLabelsDeps(src.RootPath),
+		OtelInstrumentationDeclaredIn: detectOtelInstrumentationDeps(src.RootPath),
+		Manifest:                      manifest,
 	}, nil
 }
 
@@ -164,8 +165,12 @@ var otelLabelsDepNeedles = []string{"agent-reliability-otel-labels", "agent_reli
 
 // detectOtelLabelsDeps returns the root manifests that declare
 // agent-reliability-otel-labels, sorted. A lock file counts: unlike the
-// OpenTelemetry packages, nothing pulls the library in transitively, so an
-// entry there means someone installed it. go.mod is not read — the
+// OpenTelemetry packages, no observability package pulls the library in
+// transitively, so an entry there means someone installed it. The one exception
+// is agent-reliability-otel-instrumentation, which depends on it: a lock file
+// for a repo that uses the instrumentor lists the labels package too, and that
+// repo is credited by its instrumentor call (see detectOtelInstrumentationDeps),
+// not by this match. go.mod is not read — the
 // observability pass does not inspect Go, so a Go declaration could never be
 // paired with a code signal.
 func detectOtelLabelsDeps(root string) []string {
@@ -176,6 +181,49 @@ func detectOtelLabelsDeps(root string) []string {
 			continue
 		}
 		for _, n := range otelLabelsDepNeedles {
+			if strings.Contains(text, n) {
+				out = append(out, mfile)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// otelInstrumentationDepNeedles are the names agent-reliability-otel-instrumentation
+// is declared under: the PyPI distribution and its normalized underscore
+// spelling. Lowercase; manifest text is lowercased before matching.
+var otelInstrumentationDepNeedles = []string{"agent-reliability-otel-instrumentation", "agent_reliability_otel_instrumentation"}
+
+// otelInstrumentationManifests are the root files the package can be declared
+// in. Python only: the package has no JavaScript binding. requirements*.txt is a
+// glob (requirements-dev.txt and the like), so it is expanded per repo.
+var otelInstrumentationManifests = []string{
+	"pyproject.toml", "requirements.txt", "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock",
+}
+
+// detectOtelInstrumentationDeps returns the root manifests and lock files that
+// name agent-reliability-otel-instrumentation, sorted. A lock file counts for
+// the same reason as in detectOtelLabelsDeps: no other package depends on it. Only a name match is made here; whether the
+// package is credited depends on the repo using OpenAI Agents (see
+// rules.PredRepoOtelLabelsInstalled).
+func detectOtelInstrumentationDeps(root string) []string {
+	files := append([]string(nil), otelInstrumentationManifests...)
+	if matches, err := filepath.Glob(filepath.Join(root, "requirements*.txt")); err == nil {
+		for _, m := range matches {
+			if base := filepath.Base(m); base != "requirements.txt" {
+				files = append(files, base)
+			}
+		}
+	}
+	var out []string
+	for _, mfile := range files {
+		text, ok := readRootManifestLower(root, mfile)
+		if !ok {
+			continue
+		}
+		for _, n := range otelInstrumentationDepNeedles {
 			if strings.Contains(text, n) {
 				out = append(out, mfile)
 				break
