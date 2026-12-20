@@ -382,6 +382,10 @@ func detectSDKDeps(root string) []models.SDKDep {
 		// beside the SDK.
 		{Name: "strands-agents", Pattern: "strands-agents",
 			Manifests: []string{"pyproject.toml", "requirements.txt", "Pipfile", "poetry.lock"}},
+		// Hugging Face smolagents (Python). Drift signal only; SDKSmolagents in
+		// SDKsDetected comes from discovery, and no pack ships for it.
+		{Name: "smolagents", Pattern: "smolagents",
+			Manifests: []string{"pyproject.toml", "requirements.txt", "Pipfile", "poetry.lock"}},
 		// AutoGen / AG2 (Python). Two upstream lines: the AG2 fork (pyautogen / ag2)
 		// and Microsoft's autogen-agentchat / autogen-core / autogen-ext.
 		{Name: "autogen", Pattern: "pyautogen",

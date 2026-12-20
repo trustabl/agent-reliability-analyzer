@@ -113,9 +113,12 @@ rules:
     applies_to:
       - openai_tool
     scope: tool
+    # tool_param_reaches_url (schema 64) needs a tool parameter in the URL: a
+    # URL built only from module constants or environment values, and a tool
+    # with no parameter, do not match (has_dynamic_url_call matched both).
     match:
       all:
-        - has_dynamic_url_call: true
+        - tool_param_reaches_url: true
         - not:
             has_body_text:
               - ".hostname not in"

@@ -152,6 +152,10 @@ const (
 	// the `tool` the `strands` package exports. Import-gated like the other
 	// `@tool` SDKs.
 	KindStrandsTool ToolKind = "strands_tool"
+	// KindSmolagentsTool is a Hugging Face smolagents tool: a function decorated
+	// with the `tool` the smolagents package exports, or the forward method of a
+	// class that subclasses its `Tool`. Import-gated. No rule pack targets it yet.
+	KindSmolagentsTool ToolKind = "smolagents_tool"
 	// KindLangGraphNode is a plain function registered as a LangGraph graph node
 	// via <builder>.add_node(name, func) / add_node(func). It is not a @tool —
 	// no tool-discovery pass sees it — but it runs automatically on every graph
@@ -537,6 +541,7 @@ const (
 	SDKVercelAI       SDK = "vercel_ai"
 	SDKAutoGen        SDK = "autogen"
 	SDKStrands        SDK = "strands"
+	SDKSmolagents     SDK = "smolagents" // Hugging Face smolagents; discovered, no rule pack (META-001)
 )
 
 // "openshell" is intentionally NOT in the SDK enum: it is not a library

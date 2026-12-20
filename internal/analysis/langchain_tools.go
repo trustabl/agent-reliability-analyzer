@@ -148,9 +148,19 @@ func (imp langChainImports) resolveCallee(callee string, classNames map[string]b
 // resolve the @tool decorator collision: an @tool in a file that imports the
 // Claude SDK stays Claude even if the file also imports langchain.
 func fileImportsClaudeSDK(pf ParsedFile) bool {
-	return fileImportsModule(pf, func(mod string) bool {
-		return mod == "claude_agent_sdk" || strings.HasPrefix(mod, "claude_agent_sdk.")
-	})
+	return fileImportsModule(pf, isClaudeSDKModule)
+}
+
+// isClaudeSDKModule reports whether mod is the Python Claude Agent SDK
+// (`claude_agent_sdk`) or its predecessor (`claude_code_sdk`), or a submodule.
+// The plain `anthropic` client is not the agent SDK.
+func isClaudeSDKModule(mod string) bool {
+	for _, root := range []string{"claude_agent_sdk", "claude_code_sdk"} {
+		if mod == root || strings.HasPrefix(mod, root+".") {
+			return true
+		}
+	}
+	return false
 }
 
 // fileImportsModule walks pf's import statements and reports whether any imported

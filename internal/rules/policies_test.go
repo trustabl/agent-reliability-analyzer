@@ -869,11 +869,14 @@ def read_file(file_path: str) -> str:
         return f.read()
 `,
 		toolConfig: nil, wantFires: true},
-	{name: "CSDK-004 silent with .resolve()", ruleID: "CSDK-004", kind: models.KindClaudeSDKTool, src: `
+	{name: "CSDK-004 silent with .resolve() and a root check", ruleID: "CSDK-004", kind: models.KindClaudeSDKTool, src: `
 from pathlib import Path
+ROOT = Path("/srv/data").resolve()
 def read_file(file_path: str) -> str:
     """Read a file."""
     p = Path(file_path).resolve()
+    if not p.is_relative_to(ROOT):
+        raise ValueError("outside root")
     with open(p, "r") as f:
         return f.read()
 `,
@@ -1019,11 +1022,14 @@ def read_file(file_path: str) -> str:
         return f.read()
 `,
 		toolConfig: nil, wantFires: true},
-	{name: "OAI-006 silent with .resolve()", ruleID: "OAI-006", kind: models.KindOpenAITool, src: `
+	{name: "OAI-006 silent with .resolve() and a root check", ruleID: "OAI-006", kind: models.KindOpenAITool, src: `
 from pathlib import Path
+ROOT = Path("/srv/data").resolve()
 def read_file(file_path: str) -> str:
     """Read a file."""
     p = Path(file_path).resolve()
+    if not p.is_relative_to(ROOT):
+        raise ValueError("outside root")
     with open(p, "r") as f:
         return f.read()
 `,
@@ -1286,11 +1292,14 @@ def read_file(file_path: str) -> str:
         return f.read()
 `,
 		toolConfig: nil, wantFires: true},
-	{name: "ADK-004 silent with .resolve()", ruleID: "ADK-004", kind: models.KindADKFunctionTool, src: `
+	{name: "ADK-004 silent with .resolve() and a root check", ruleID: "ADK-004", kind: models.KindADKFunctionTool, src: `
 from pathlib import Path
+ROOT = Path("/srv/data").resolve()
 def read_file(file_path: str) -> str:
     """Read a file."""
     p = Path(file_path).resolve()
+    if not p.is_relative_to(ROOT):
+        raise ValueError("outside root")
     with open(p, "r") as f:
         return f.read()
 `,
@@ -1428,11 +1437,14 @@ def read_file(file_path: str) -> str:
         return f.read()
 `,
 		toolConfig: nil, wantFires: true},
-	{name: "MCP-005 silent with .resolve()", ruleID: "MCP-005", kind: models.KindMCPTool, src: `
+	{name: "MCP-005 silent with .resolve() and a root check", ruleID: "MCP-005", kind: models.KindMCPTool, src: `
 from pathlib import Path
+ROOT = Path("/srv/data").resolve()
 def read_file(file_path: str) -> str:
     """Read a file."""
     p = Path(file_path).resolve()
+    if not p.is_relative_to(ROOT):
+        raise ValueError("outside root")
     with open(p, "r") as f:
         return f.read()
 `,
@@ -2389,11 +2401,14 @@ def read_note(note_path: str) -> str:
     with open(note_path, "r") as f:
         return f.read()
 `, wantFires: true},
-	{name: "LC-009 silent with .resolve()", ruleID: "LC-009", kind: models.KindLangChainTool, src: `
+	{name: "LC-009 silent with .resolve() and a root check", ruleID: "LC-009", kind: models.KindLangChainTool, src: `
 from pathlib import Path
+ROOT = Path("/srv/data").resolve()
 def read_note(note_path: str) -> str:
     """Read a note."""
     p = Path(note_path).resolve()
+    if not p.is_relative_to(ROOT):
+        raise ValueError("outside root")
     with open(p, "r") as f:
         return f.read()
 `, wantFires: false},
@@ -2504,11 +2519,14 @@ def read_note(note_path: str) -> str:
     with open(note_path, "r") as f:
         return f.read()
 `, wantFires: true},
-	{name: "PYD-009 silent with .resolve()", ruleID: "PYD-009", kind: models.KindPydanticAITool, src: `
+	{name: "PYD-009 silent with .resolve() and a root check", ruleID: "PYD-009", kind: models.KindPydanticAITool, src: `
 from pathlib import Path
+ROOT = Path("/srv/data").resolve()
 def read_note(note_path: str) -> str:
     """Read a note."""
     p = Path(note_path).resolve()
+    if not p.is_relative_to(ROOT):
+        raise ValueError("outside root")
     with open(p, "r") as f:
         return f.read()
 `, wantFires: false},
@@ -2525,11 +2543,14 @@ def read_note(note_path: str) -> str:
     with open(note_path, "r") as f:
         return f.read()
 `, wantFires: true},
-	{name: "CREW-009 silent with .resolve()", ruleID: "CREW-009", kind: models.KindCrewAITool, src: `
+	{name: "CREW-009 silent with .resolve() and a root check", ruleID: "CREW-009", kind: models.KindCrewAITool, src: `
 from pathlib import Path
+ROOT = Path("/srv/data").resolve()
 def read_note(note_path: str) -> str:
     """Read a note."""
     p = Path(note_path).resolve()
+    if not p.is_relative_to(ROOT):
+        raise ValueError("outside root")
     with open(p, "r") as f:
         return f.read()
 `, wantFires: false},
@@ -2546,11 +2567,14 @@ def read_note(note_path: str) -> str:
     with open(note_path, "r") as f:
         return f.read()
 `, wantFires: true},
-	{name: "AG2-014 silent with .resolve()", ruleID: "AG2-014", kind: models.KindAutoGenTool, src: `
+	{name: "AG2-014 silent with .resolve() and a root check", ruleID: "AG2-014", kind: models.KindAutoGenTool, src: `
 from pathlib import Path
+ROOT = Path("/srv/data").resolve()
 def read_note(note_path: str) -> str:
     """Read a note."""
     p = Path(note_path).resolve()
+    if not p.is_relative_to(ROOT):
+        raise ValueError("outside root")
     with open(p, "r") as f:
         return f.read()
 `, wantFires: false},
@@ -2840,6 +2864,15 @@ logger = logging.getLogger(__name__)
 def lookup_order(order_id: str) -> str:
     """Look up an order."""
     logger.info("looking up %s", order_id)
+    return order_id
+`, wantFires: false},
+	// A Gradio app launched with mcp_server=True serves MCP over HTTP; discovery
+	// records the kwarg on the tool, and stdout is not the protocol channel.
+	{name: "MCP-023 silent on a Gradio MCP tool", ruleID: "MCP-023", kind: models.KindMCPTool,
+		toolConfig: map[string]string{"mcp_server": "True"}, src: `
+def lookup_order(order_id: str) -> str:
+    """Look up an order."""
+    print("looking up " + order_id)
     return order_id
 `, wantFires: false},
 	{name: "MCP-023 silent on pprint (bare-callee guard)", ruleID: "MCP-023", kind: models.KindMCPTool, src: `

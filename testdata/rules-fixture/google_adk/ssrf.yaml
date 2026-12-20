@@ -16,9 +16,12 @@ rules:
     applies_to:
       - adk_function_tool
     scope: tool
+    # tool_param_reaches_url (schema 64) needs a tool parameter in the URL: a
+    # URL built only from module constants or environment values, and a tool
+    # with no parameter, do not match (has_dynamic_url_call matched both).
     match:
       all:
-        - has_dynamic_url_call: true
+        - tool_param_reaches_url: true
         - not:
             has_body_text:
               - ".hostname not in"
@@ -30,8 +33,8 @@ rules:
               - "HOST_ALLOWLIST"
               - "host_allowlist"
     explanation: >
-      This ADK tool issues an HTTP request to a URL built from a parameter or
-      an interpolated string rather than a fixed literal. The model chooses the
+      This ADK tool issues an HTTP request to a URL built from one of its own parameters rather than from fixed or
+      operator-configured values. The model chooses the
       arguments passed to the tool, so an adversarial conversation can steer
       the request at any host the ADK runtime can reach. On Cloud Run or Vertex
       AI that includes the GCP metadata server (metadata.google.internal /

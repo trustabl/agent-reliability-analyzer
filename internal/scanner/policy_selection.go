@@ -34,6 +34,7 @@ var depNameToSDK = map[string]models.SDK{
 	"autogen":          models.SDKAutoGen,
 	"pydantic-ai":      models.SDKPydanticAI,
 	"strands-agents":   models.SDKStrands,
+	"smolagents":       models.SDKSmolagents,
 	"vercel-ai":        models.SDKVercelAI,
 }
 

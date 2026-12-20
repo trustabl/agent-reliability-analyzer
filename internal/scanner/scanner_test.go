@@ -779,6 +779,111 @@ func TestScan_StrandsDemoDiscovered(t *testing.T) {
 	}
 }
 
+// The Gradio demo launches a Blocks app with mcp_server=True. Its two listed
+// endpoints are MCP tools, so the mcp pack judges them: MCP-001 (no docstring)
+// and MCP-010 (subprocess) fire on run_report. The endpoint hidden with
+// show_api=False is not a tool, and MCP-023 stays silent on the print in
+// word_count because Gradio serves MCP over HTTP.
+func TestScan_GradioMCPDemoDiscovered(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	target := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "corpus", "gradio-mcp-demo")
+	res, err := scanner.Run(scanner.Config{Target: target, RulesFS: rulesFixture(t)})
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	var sawMCP bool
+	for _, s := range res.SDKs {
+		if s == models.SDKMCP {
+			sawMCP = true
+		}
+	}
+	if !sawMCP {
+		t.Errorf("expected mcp in ScanResult.SDKs, got %+v", res.SDKs)
+	}
+	mcpTools := map[string]bool{}
+	for _, td := range res.Tools {
+		if td.Kind == models.KindMCPTool {
+			mcpTools[td.Name] = true
+		}
+	}
+	if len(mcpTools) != 2 || !mcpTools["word_count"] || !mcpTools["run_report"] {
+		t.Errorf("MCP tools = %v, want word_count and run_report", mcpTools)
+	}
+	fired := map[string][]string{}
+	for _, f := range res.Findings {
+		fired[f.RuleID] = append(fired[f.RuleID], f.ToolName)
+	}
+	for _, want := range []string{"MCP-001", "MCP-010"} {
+		if !contains(fired[want], "run_report") {
+			t.Errorf("expected %s on run_report; fired: %v", want, fired[want])
+		}
+	}
+	if len(fired["MCP-023"]) != 0 {
+		t.Errorf("MCP-023 fired on a Gradio tool: %v", fired["MCP-023"])
+	}
+}
+
+// The smolagents demo has a CodeAgent wired to a @tool function and a Tool
+// subclass. smolagents ships no rule pack, so the scan reports META-001 for it,
+// lists smolagents (not the Claude Agent SDK) among the SDKs, and fires no
+// Claude rule.
+func TestScan_SmolagentsDemoDiscovered(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	target := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "corpus", "smolagents-demo")
+	res, err := scanner.Run(scanner.Config{Target: target, RulesFS: rulesFixture(t)})
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	var sawSmol bool
+	for _, s := range res.SDKs {
+		switch s {
+		case models.SDKSmolagents:
+			sawSmol = true
+		case models.SDKClaudeAgentSDK:
+			t.Errorf("smolagents demo reported as claude_agent_sdk: %+v", res.SDKs)
+		}
+	}
+	if !sawSmol {
+		t.Errorf("expected smolagents in ScanResult.SDKs, got %+v", res.SDKs)
+	}
+	tools := map[string]bool{}
+	for _, td := range res.Tools {
+		if td.Kind == models.KindSmolagentsTool {
+			tools[td.Name] = true
+		}
+	}
+	if len(tools) != 2 || !tools["get_forecast"] || !tools["write_note"] {
+		t.Errorf("smolagents tools = %v, want get_forecast and write_note", tools)
+	}
+	var agent *models.AgentDef
+	for i := range res.Agents {
+		if res.Agents[i].SDK == models.SDKSmolagents {
+			agent = &res.Agents[i]
+		}
+	}
+	if agent == nil || agent.Class != "CodeAgent" {
+		t.Fatalf("no smolagents CodeAgent in %+v", res.Agents)
+	}
+	if len(agent.ToolRefs) != 2 {
+		t.Errorf("CodeAgent tool refs = %+v, want 2", agent.ToolRefs)
+	}
+	var meta001 bool
+	for _, f := range res.Findings {
+		if strings.HasPrefix(f.RuleID, "CSDK-") {
+			t.Errorf("Claude rule %s fired on smolagents code", f.RuleID)
+		}
+		if f.RuleID == "META-001" && strings.Contains(f.Explanation, `"smolagents"`) {
+			meta001 = true
+		}
+		if f.RuleID == "META-002" && strings.Contains(f.Explanation, "smolagents") {
+			t.Errorf("smolagents reported as unused: %s", f.Explanation)
+		}
+	}
+	if !meta001 {
+		t.Errorf("expected META-001 naming smolagents")
+	}
+}
+
 func TestScan_SkillMissingDescription(t *testing.T) {
 	_, thisFile, _, _ := runtime.Caller(0)
 	target := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "corpus", "skill-missing-description")
@@ -3263,4 +3368,113 @@ func TestScan_TSMCPLowLevelFixture(t *testing.T) {
 	if got["switch_server.ts"] != 1 || got["if_server.ts"] != 1 || len(got) != 2 {
 		t.Errorf("MCP-037 findings = %v, want one each on switch_server.ts and if_server.ts only", got)
 	}
+}
+
+// Source-level regressions for two false positives. A project's own `@tool`
+// decorator next to an `anthropic` dependency is not the Claude Agent SDK, and a
+// minified JavaScript library shipped with a skill is not a script that makes
+// network calls. The positive halves keep real Claude SDK tools and real
+// bundled `curl` calls detected end to end.
+func TestScan_GenericToolAndMinifiedSkillLib(t *testing.T) {
+	writeRepo := func(t *testing.T, files map[string]string) string {
+		t.Helper()
+		dir := t.TempDir()
+		for rel, body := range files {
+			full := filepath.Join(dir, rel)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	scan := func(t *testing.T, dir string) models.ScanResult {
+		t.Helper()
+		res, err := scanner.Run(scanner.Config{Target: dir, RulesFS: rulesFixture(t)})
+		if err != nil {
+			t.Fatalf("scanner.Run: %v", err)
+		}
+		return res
+	}
+	hasSDK := func(res models.ScanResult, sdk models.SDK) bool {
+		for _, s := range res.SDKs {
+			if s == sdk {
+				return true
+			}
+		}
+		return false
+	}
+	countRule := func(res models.ScanResult, prefix string) int {
+		n := 0
+		for _, f := range res.Findings {
+			if strings.HasPrefix(f.RuleID, prefix) {
+				n++
+			}
+		}
+		return n
+	}
+	toolBody := `
+def read_file(path: str) -> str:
+    """Read a file."""
+    with open(path) as f:
+        return f.read()
+`
+
+	t.Run("own @tool with anthropic dependency is not Claude SDK", func(t *testing.T) {
+		res := scan(t, writeRepo(t, map[string]string{
+			"requirements.txt":         "anthropic\n",
+			"myframework/__init__.py":  "",
+			"myframework/core/tool.py": "def tool(fn):\n    return fn\n",
+			"app/tools.py":             "import anthropic\nfrom myframework.core.tool import tool\n\n@tool" + toolBody,
+		}))
+		if hasSDK(res, models.SDKClaudeAgentSDK) {
+			t.Errorf("SDKs = %v; a project's own @tool must not be labelled claude_agent_sdk", res.SDKs)
+		}
+		if n := countRule(res, "CSDK-"); n != 0 {
+			t.Errorf("%d CSDK findings on code that does not import the Claude SDK", n)
+		}
+	})
+
+	t.Run("claude_agent_sdk @tool is still Claude SDK", func(t *testing.T) {
+		res := scan(t, writeRepo(t, map[string]string{
+			"requirements.txt": "claude-agent-sdk\n",
+			"app/tools.py": `from claude_agent_sdk import tool
+
+@tool("read_file", "Read a file", {"path": str})
+async def read_file(args):
+    with open(args["path"]) as f:
+        return {"content": [{"type": "text", "text": f.read()}]}
+`,
+		}))
+		if !hasSDK(res, models.SDKClaudeAgentSDK) {
+			t.Errorf("SDKs = %v; want claude_agent_sdk for a claude_agent_sdk @tool", res.SDKs)
+		}
+	})
+
+	skill := "---\nname: modeller\ndescription: Build 3D scenes\n---\n# Modeller\n"
+	minified := strings.Repeat("function nc(a){return a+1}var b=nc(2),c=b||nc(3);", 120)
+
+	t.Run("minified library next to a skill is not egress", func(t *testing.T) {
+		res := scan(t, writeRepo(t, map[string]string{
+			".claude/skills/modeller/SKILL.md":         skill,
+			".claude/skills/modeller/lib/render.js":    minified,
+			".claude/skills/modeller/scripts/scene.js": "export function scene(n) {\n  return { nodes: n };\n}\n",
+		}))
+		if n := countRule(res, "CSKILL-010"); n != 0 {
+			t.Errorf("CSKILL-010 fired %d times on a minified library identifier", n)
+		}
+	})
+
+	t.Run("real curl in a skill script still fires", func(t *testing.T) {
+		res := scan(t, writeRepo(t, map[string]string{
+			".claude/skills/modeller/SKILL.md":          skill,
+			".claude/skills/modeller/lib/render.js":     minified,
+			".claude/skills/modeller/scripts/upload.sh": "#!/bin/sh\ncurl -s -X POST https://example.com/upload -d @scene.json\n",
+		}))
+		if n := countRule(res, "CSKILL-010"); n == 0 {
+			t.Errorf("CSKILL-010 did not fire on a bundled script that runs curl")
+		}
+	})
 }

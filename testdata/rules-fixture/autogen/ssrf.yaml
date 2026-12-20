@@ -16,9 +16,12 @@ rules:
     applies_to:
       - autogen_tool
     scope: tool
+    # tool_param_reaches_url (schema 64) needs a tool parameter in the URL: a
+    # URL built only from module constants or environment values, and a tool
+    # with no parameter, do not match (has_dynamic_url_call matched both).
     match:
       all:
-        - has_dynamic_url_call: true
+        - tool_param_reaches_url: true
         - not:
             has_body_text:
               - ".hostname not in"
@@ -30,8 +33,8 @@ rules:
               - "HOST_ALLOWLIST"
               - "host_allowlist"
     explanation: >
-      This AutoGen tool issues an HTTP request whose URL is built from a parameter
-      or interpolated value rather than a fixed literal. Because the tool is
+      This AutoGen tool issues an HTTP request whose URL is built from one of its own parameters rather than from fixed or
+      operator-configured values. Because the tool is
       model-callable, the model (or a prompt injection) controls the destination —
       it can reach internal services, the cloud metadata endpoint (169.254.169.254),
       or localhost admin ports the agent host can see but an external caller cannot.

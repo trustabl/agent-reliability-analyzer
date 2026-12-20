@@ -714,6 +714,21 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   facts. Flows land in `ToolDef.TaintFlows`; the predicate `tool_source_reaches_sink` reads them and the rule
   detector places the finding on the sink line. Not followed: another function, class state, module globals,
   closures over outer variables, container element reads, attribute mutation.
+- **Local name flow for two tool predicates** (`analysis/local_flow.go`, schema 64) — a flow-insensitive,
+  one-function pass apart from the taint pass, so neither changes the other's flows. `LocalBindings` lists the
+  writes of plain names (assignment, tuple unpack, augmented assignment, walrus, `for` and comprehension targets);
+  `ValueRefs` lists the names an expression reads (not the attribute name of `x.attr`, a keyword name, a subscript
+  key or the arguments of `.get(...)`); `PropagateNames` follows them to a fixed point. `tool_param_reaches_url`
+  (`ToolParamReachesHTTPURL`; MCP-008 and the other Python SSRF rules, not LC-115) seeds it with the tool's caller-chosen parameters (`ToolSourceParams`: the
+  taint pass's exclusions of context, `int`, `float`, `bool`, `Literal` and `Enum` parameters) and looks for one in
+  the URL argument of an `IsHTTPCallNode` call; no guard ends the flow, so the allow-list credit stays in the rule's
+  `has_body_text`. `call_uses_unnormalized_path_param` seeds it with the path-like parameters and does not follow a
+  name once it is validated: read inside a `realpath` / `.resolve()` (`PathNormalizeSubject`) whose value the
+  function checks against a root with `startswith`, `commonpath`, `is_relative_to` or `relative_to`
+  (`CheckedPathNames`), passed to a same-file validator (`PathValidators`: a function that does such a check, or
+  calls one), or bound from one of those. A `realpath` / `.resolve()` with no root check does not validate. Calls that only
+  compute a path string (`IsPurePathFunc`: `os.path.join`, `os.path.realpath`, `os.path.expanduser`, ...) are not
+  path sinks.
 - **Taint sources of static batch 7** (`analysis/taint.go`, `taint_repo.go`, schema 53) — the pass has four modes
   (`taintMode`), each with its own source and sink pairs (`taintMode.allowed`); the tool mode keeps every batch 6 flow
   and adds `secret_env` to `return_value` (a `return` statement, or the expression body of a TypeScript arrow
@@ -1040,7 +1055,13 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   stamped onto the `BundledFile`: scripts for network egress and credential
   reads, and any file for a committed secret literal (an AWS/GitHub/Slack/Google
   token or a private-key header) — the payload-in-aux-file surface that scanning
-  `SKILL.md` alone misses. `analysis/skills_content.go` adds four more facts, all skipped
+  `SKILL.md` alone misses. Egress in a shell script is any `curl` / `wget` / `nc` /
+  ... word; in any other script the tool must be a shell command (the first word
+  of a string or backtick span, or after `|` / `;` / `&` / `$(`), so an identifier
+  such as a minified `nc(` is not egress. A vendored file (under `node_modules/`,
+  `vendor/`, `third_party/`, ...) or a minified JavaScript file (`.min.` /
+  `.bundle.` name, or an average comment-free line over 300 bytes in a file of
+  4 KiB or more) is not judged for egress or credential reads. `analysis/skills_content.go` adds four more facts, all skipped
   for files under a `pathclass` test path: for scripts (comments removed first),
   `DecodesAndExecutes` (`base64 -d` piped to a shell or interpreter, or `eval`/`exec` over a
   decoder call; CSKILL-088), `DestructiveCommand` (recursive `rm` on exactly `/`, `~` or
@@ -1538,6 +1559,33 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `MCPServerDef` (transport from the transport factory or `url=`). Strands has no
   rule pack, so `SDKStrands` is not in `shippedPolicySDKs` and a Strands repo
   gets META-001. `strands-agents` is a dep needle for META-002.
+- **DiscoverSmolagentsTools / DiscoverSmolagentsAgents** (`smolagents.go`) —
+  Python Hugging Face smolagents. Import-bound: a `@tool` whose last binding in
+  the file is the `tool` smolagents exports (or `@smolagents.tool` /
+  `@<alias>.tool`), and a `class X(Tool)` whose `Tool` is bound to smolagents,
+  become `KindSmolagentsTool`. A class tool points at its `forward` method;
+  `Name` is the string-literal `name` attribute (else the class name), `VarName`
+  the class name, `Description` the `description` attribute. Agents are
+  `CodeAgent(...)` / `ToolCallingAgent(...)` bound to smolagents, SDK
+  `SDKSmolagents`, Class the constructor name, all kwargs captured. In
+  `ResolveEdges` a smolagents agent's `tools=[...]` skips hosted-tool
+  classification (smolagents' `WebSearchTool` is not OpenAI's) and resolves
+  `MyTool()` to the class tool by name. No pack ships, so `SDKSmolagents` is not
+  in `shippedPolicySDKs` and a smolagents repo gets META-001. `smolagents` is a
+  dep needle for META-002. discovery.go still maps a smolagents-bound `@tool` to
+  `KindUnknown`, so the decorator pass does not emit it as a Claude tool.
+- **DiscoverGradioMCPTools** (`gradio_mcp.go`) — Python Gradio apps that serve
+  an MCP server. In a file that imports gradio and holds a `.launch(...)` call
+  with a literal `mcp_server=True`, the endpoint functions (the `fn` of
+  `gr.Interface` / `gr.ChatInterface` / `gr.api`, of an event listener such as
+  `btn.click(fn, ...)`, of `gr.on(triggers, fn)`, and a function decorated with
+  `@<component>.<event>(...)` / `@gr.on(...)`) become `KindMCPTool` ToolDefs, so
+  deriveSDKsDetected stamps `SDKMCP` and the mcp pack's Python tool rules judge
+  them. Only a bare name naming a same-file module-level function (inside a
+  `with gr.Blocks()` block too) resolves; endpoints with `api_name=False`,
+  `show_api=False` or `api_visibility="private"` / `"undocumented"` are skipped.
+  Each tool carries `Config["mcp_server"] = "True"`; MCP-023 reads that key to
+  stay silent, since Gradio serves MCP over HTTP.
 - **DiscoverTSVercelTools / DiscoverTSVercelAgents** (`ts_vercel_tools.go`,
   `ts_vercel_agents.go`, `ts_vercel_hosted_tools.go`) — TS Vercel AI SDK,
   import-gated to the bare `ai` core module (the disambiguator from the
@@ -1696,7 +1744,7 @@ than just text matching.
    | Decorator callee                  | ToolKind              | Notes                       |
    | --------------------------------- | --------------------- | --------------------------- |
    | `function_tool` (any args)        | `KindOpenAITool`      | OpenAI Agents SDK           |
-   | bare `tool` / `claude_tool` bound by import | resolved SDK | The unqualified `@tool` is shared by the Claude SDK, LangChain, and CrewAI; `collectToolImports` resolves it to `KindClaudeSDKTool` / `KindLangChainTool` / `KindCrewAITool` / `KindStrandsTool` by the **import binding** of the `tool` symbol (last-binding-wins), with a file-level import-presence fallback for a star-import / locally defined `tool` |
+   | bare `tool` / `claude_tool` bound by import | resolved SDK | The unqualified `@tool` is shared by the Claude SDK, LangChain, and CrewAI; `collectToolImports` resolves it to `KindClaudeSDKTool` / `KindLangChainTool` / `KindCrewAITool` / `KindStrandsTool` by the **import binding** of the `tool` symbol (last-binding-wins), with a file-level import-presence fallback for a star-import / locally defined `tool`. A `tool` bound from smolagents resolves to `KindUnknown` here (not emitted); `DiscoverSmolagentsTools` emits it as `KindSmolagentsTool` |
    | `<agentvar>.tool`, `<agentvar>.tool_plain` (attribute) | `KindPydanticAITool` | Pydantic AI context tools — routed ONLY when the file imports `pydantic_ai` AND does NOT import the Claude SDK (the `&& !claudeImport` guard is load-bearing: the Claude SDK also exposes `@agent.tool`, so a Claude-only file and a both-importing file fall through to the `agent.tool` → Claude case below) |
    | `agent.tool`, or a callee containing `claude_agent_sdk` | `KindClaudeSDKTool` | Claude Agent SDK (pre-1.0 — names still in flux); wins the `@agent.tool` collision with Pydantic |
    | `server.tool`, `mcp.tool`, `*.register_tool` | `KindMCPTool`  | MCP server registrations    |
@@ -2635,6 +2683,7 @@ internal/
 │   ├── heuristics.go            Domain helpers shared by every detector path:
 │   │                            FindFunctionNode, IsHTTPCall, ResolveClientAliases,
 │   │                            IsHTTPCallNode, IsPathishParam.
+│   ├── local_flow.go            One-function local name flow for tool_param_reaches_url and call_uses_unnormalized_path_param (LocalBindings, ValueRefs, PropagateNames, PathValidators).
 │   ├── py_self_clients.go       ResolveSelfClients: self.<attr> HTTP clients built once in the same class's __init__.
 │   ├── scoring.go               Per-surface + overall scoring.
 │   └── detectors/               Detector interface + Registry runtime only.
