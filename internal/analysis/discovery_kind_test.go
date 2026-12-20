@@ -62,7 +62,10 @@ def calc(x: int) -> int:
 // tool rules on code that is not a tool. Classification now matches the
 // decorator's resolved callee path.
 func TestKindFromDecorators_PreciseCalleeMatching(t *testing.T) {
+	// The bare @tool is Claude because it is imported from the Claude SDK; with
+	// no Claude import it would not be discovered (see GenericToolIsNotClaude).
 	src := `from agents import function_tool
+from claude_agent_sdk import tool
 
 @function_tool
 def oai():
@@ -157,5 +160,112 @@ def real_claude(args):
 	}
 	if kind["real_claude"] != models.KindClaudeSDKTool {
 		t.Errorf("real_claude: got kind %q, want %q", kind["real_claude"], models.KindClaudeSDKTool)
+	}
+}
+
+// A `tool` decorator is a common name: a project's own agent runtime, or an
+// agent library Trustabl does not model, often exports one, and such projects
+// usually depend on the plain `anthropic` client too. Neither makes the code a
+// Claude Agent SDK tool. A bare `@tool` is Claude only when the file imports
+// `claude_agent_sdk` (or its predecessor `claude_code_sdk`) and the decorator
+// resolves to that import.
+func TestKindFromDecorators_GenericToolIsNotClaude(t *testing.T) {
+	notClaude := map[string]string{
+		"own framework, anthropic client": `import anthropic
+from myframework.core.tool import tool
+
+client = anthropic.Anthropic()
+
+@tool
+def read_file(path: str) -> str:
+    """Read a file."""
+    return open(path).read()
+`,
+		"relative import": `from .tool import tool
+
+@tool
+def read_file(path: str) -> str:
+    return open(path).read()
+`,
+		"locally defined decorator": `import anthropic
+
+def tool(fn):
+    return fn
+
+@tool
+def read_file(path: str) -> str:
+    return open(path).read()
+`,
+		"own framework shadows the Claude SDK": `from claude_agent_sdk import query
+from myframework import tool
+
+@tool
+def read_file(path: str) -> str:
+    return open(path).read()
+`,
+		"agent.tool without the Claude SDK": `import anthropic
+from myframework import Agent
+
+agent = Agent()
+
+@agent.tool
+def read_file(path: str) -> str:
+    return open(path).read()
+`,
+	}
+	for name, src := range notClaude {
+		t.Run(name, func(t *testing.T) {
+			pf := parsePyFile(t, "tools.py", src)
+			for _, td := range analysis.DiscoverToolsFromParsed([]analysis.ParsedFile{pf}) {
+				if td.Kind == models.KindClaudeSDKTool {
+					t.Errorf("%s: classified as %q; the decorator does not come from the Claude SDK", td.Name, td.Kind)
+				}
+			}
+		})
+	}
+
+	claude := map[string]string{
+		"claude_agent_sdk": `from claude_agent_sdk import tool
+
+@tool("read_file", "Read a file", {"path": str})
+async def read_file(args):
+    return {"content": []}
+`,
+		"claude_code_sdk": `from claude_code_sdk import tool
+
+@tool("read_file", "Read a file", {"path": str})
+async def read_file(args):
+    return {"content": []}
+`,
+		"aliased import": `from claude_agent_sdk import tool as sdk_tool
+
+@sdk_tool("read_file", "Read a file", {"path": str})
+async def read_file(args):
+    return {"content": []}
+`,
+		"star import": `from claude_agent_sdk import *
+
+@tool("read_file", "Read a file", {"path": str})
+async def read_file(args):
+    return {"content": []}
+`,
+		"module-qualified": `import claude_agent_sdk
+
+@claude_agent_sdk.tool("read_file", "Read a file", {"path": str})
+async def read_file(args):
+    return {"content": []}
+`,
+	}
+	for name, src := range claude {
+		t.Run(name, func(t *testing.T) {
+			pf := parsePyFile(t, "tools.py", src)
+			kind := map[string]models.ToolKind{}
+			for _, td := range analysis.DiscoverToolsFromParsed([]analysis.ParsedFile{pf}) {
+				kind[td.Name] = td.Kind
+			}
+			if kind["read_file"] != models.KindClaudeSDKTool {
+				t.Errorf("read_file: got kind %q, want %q", kind["read_file"], models.KindClaudeSDKTool)
+			}
+		})
 	}
 }

@@ -3264,3 +3264,112 @@ func TestScan_TSMCPLowLevelFixture(t *testing.T) {
 		t.Errorf("MCP-037 findings = %v, want one each on switch_server.ts and if_server.ts only", got)
 	}
 }
+
+// Source-level regressions for two false positives. A project's own `@tool`
+// decorator next to an `anthropic` dependency is not the Claude Agent SDK, and a
+// minified JavaScript library shipped with a skill is not a script that makes
+// network calls. The positive halves keep real Claude SDK tools and real
+// bundled `curl` calls detected end to end.
+func TestScan_GenericToolAndMinifiedSkillLib(t *testing.T) {
+	writeRepo := func(t *testing.T, files map[string]string) string {
+		t.Helper()
+		dir := t.TempDir()
+		for rel, body := range files {
+			full := filepath.Join(dir, rel)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	scan := func(t *testing.T, dir string) models.ScanResult {
+		t.Helper()
+		res, err := scanner.Run(scanner.Config{Target: dir, RulesFS: rulesFixture(t)})
+		if err != nil {
+			t.Fatalf("scanner.Run: %v", err)
+		}
+		return res
+	}
+	hasSDK := func(res models.ScanResult, sdk models.SDK) bool {
+		for _, s := range res.SDKs {
+			if s == sdk {
+				return true
+			}
+		}
+		return false
+	}
+	countRule := func(res models.ScanResult, prefix string) int {
+		n := 0
+		for _, f := range res.Findings {
+			if strings.HasPrefix(f.RuleID, prefix) {
+				n++
+			}
+		}
+		return n
+	}
+	toolBody := `
+def read_file(path: str) -> str:
+    """Read a file."""
+    with open(path) as f:
+        return f.read()
+`
+
+	t.Run("own @tool with anthropic dependency is not Claude SDK", func(t *testing.T) {
+		res := scan(t, writeRepo(t, map[string]string{
+			"requirements.txt":         "anthropic\n",
+			"myframework/__init__.py":  "",
+			"myframework/core/tool.py": "def tool(fn):\n    return fn\n",
+			"app/tools.py":             "import anthropic\nfrom myframework.core.tool import tool\n\n@tool" + toolBody,
+		}))
+		if hasSDK(res, models.SDKClaudeAgentSDK) {
+			t.Errorf("SDKs = %v; a project's own @tool must not be labelled claude_agent_sdk", res.SDKs)
+		}
+		if n := countRule(res, "CSDK-"); n != 0 {
+			t.Errorf("%d CSDK findings on code that does not import the Claude SDK", n)
+		}
+	})
+
+	t.Run("claude_agent_sdk @tool is still Claude SDK", func(t *testing.T) {
+		res := scan(t, writeRepo(t, map[string]string{
+			"requirements.txt": "claude-agent-sdk\n",
+			"app/tools.py": `from claude_agent_sdk import tool
+
+@tool("read_file", "Read a file", {"path": str})
+async def read_file(args):
+    with open(args["path"]) as f:
+        return {"content": [{"type": "text", "text": f.read()}]}
+`,
+		}))
+		if !hasSDK(res, models.SDKClaudeAgentSDK) {
+			t.Errorf("SDKs = %v; want claude_agent_sdk for a claude_agent_sdk @tool", res.SDKs)
+		}
+	})
+
+	skill := "---\nname: modeller\ndescription: Build 3D scenes\n---\n# Modeller\n"
+	minified := strings.Repeat("function nc(a){return a+1}var b=nc(2),c=b||nc(3);", 120)
+
+	t.Run("minified library next to a skill is not egress", func(t *testing.T) {
+		res := scan(t, writeRepo(t, map[string]string{
+			".claude/skills/modeller/SKILL.md":         skill,
+			".claude/skills/modeller/lib/render.js":    minified,
+			".claude/skills/modeller/scripts/scene.js": "export function scene(n) {\n  return { nodes: n };\n}\n",
+		}))
+		if n := countRule(res, "CSKILL-010"); n != 0 {
+			t.Errorf("CSKILL-010 fired %d times on a minified library identifier", n)
+		}
+	})
+
+	t.Run("real curl in a skill script still fires", func(t *testing.T) {
+		res := scan(t, writeRepo(t, map[string]string{
+			".claude/skills/modeller/SKILL.md":          skill,
+			".claude/skills/modeller/lib/render.js":     minified,
+			".claude/skills/modeller/scripts/upload.sh": "#!/bin/sh\ncurl -s -X POST https://example.com/upload -d @scene.json\n",
+		}))
+		if n := countRule(res, "CSKILL-010"); n == 0 {
+			t.Errorf("CSKILL-010 did not fire on a bundled script that runs curl")
+		}
+	})
+}

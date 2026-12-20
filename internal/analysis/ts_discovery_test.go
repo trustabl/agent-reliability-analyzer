@@ -164,3 +164,18 @@ const x = tool(n, "Search", {}, async () => {});
 		t.Errorf("expected one tool with empty Name (non-literal arg 0), got %+v", tools)
 	}
 }
+
+// A file that imports the Claude SDK and also a `tool` factory from another
+// package: only a `tool` bound to the Claude SDK import is a Claude tool.
+func TestDiscoverTSTools_ToolFromOtherPackageIsNotClaude(t *testing.T) {
+	src := `
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { tool } from "./framework/tool";
+
+const readFile = tool("read_file", "Read a file", {}, async () => ({ content: [] }));
+`
+	pf := parseTSForTest(t, "src/agent.ts", src)
+	if tools := analysis.DiscoverTSTools([]analysis.ParsedFile{pf}, nil); len(tools) != 0 {
+		t.Errorf("a tool() bound to another module must not be a Claude tool, got %+v", tools)
+	}
+}

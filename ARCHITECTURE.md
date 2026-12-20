@@ -1040,7 +1040,13 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   stamped onto the `BundledFile`: scripts for network egress and credential
   reads, and any file for a committed secret literal (an AWS/GitHub/Slack/Google
   token or a private-key header) — the payload-in-aux-file surface that scanning
-  `SKILL.md` alone misses. `analysis/skills_content.go` adds four more facts, all skipped
+  `SKILL.md` alone misses. Egress in a shell script is any `curl` / `wget` / `nc` /
+  ... word; in any other script the tool must be a shell command (the first word
+  of a string or backtick span, or after `|` / `;` / `&` / `$(`), so an identifier
+  such as a minified `nc(` is not egress. A vendored file (under `node_modules/`,
+  `vendor/`, `third_party/`, ...) or a minified JavaScript file (`.min.` /
+  `.bundle.` name, or an average comment-free line over 300 bytes in a file of
+  4 KiB or more) is not judged for egress or credential reads. `analysis/skills_content.go` adds four more facts, all skipped
   for files under a `pathclass` test path: for scripts (comments removed first),
   `DecodesAndExecutes` (`base64 -d` piped to a shell or interpreter, or `eval`/`exec` over a
   decoder call; CSKILL-088), `DestructiveCommand` (recursive `rm` on exactly `/`, `~` or
