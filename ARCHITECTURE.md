@@ -714,6 +714,20 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   facts. Flows land in `ToolDef.TaintFlows`; the predicate `tool_source_reaches_sink` reads them and the rule
   detector places the finding on the sink line. Not followed: another function, class state, module globals,
   closures over outer variables, container element reads, attribute mutation.
+- **Local name flow for two tool predicates** (`analysis/local_flow.go`, schema 64) — a flow-insensitive,
+  one-function pass apart from the taint pass, so neither changes the other's flows. `LocalBindings` lists the
+  writes of plain names (assignment, tuple unpack, augmented assignment, walrus, `for` and comprehension targets);
+  `ValueRefs` lists the names an expression reads (not the attribute name of `x.attr`, a keyword name, a subscript
+  key or the arguments of `.get(...)`); `PropagateNames` follows them to a fixed point. `tool_param_reaches_url`
+  (`ToolParamReachesHTTPURL`, MCP-008) seeds it with the tool's caller-chosen parameters (`ToolSourceParams`: the
+  taint pass's exclusions of context, `int`, `float`, `bool`, `Literal` and `Enum` parameters) and looks for one in
+  the URL argument of an `IsHTTPCallNode` call; no guard ends the flow, so the allow-list credit stays in the rule's
+  `has_body_text`. `call_uses_unnormalized_path_param` seeds it with the path-like parameters and does not follow a
+  name once it is validated: read inside `realpath` / `.resolve()` (`PathNormalizeSubject`), passed to a same-file
+  validator (`PathValidators`: a function that checks a normalized value against a root with `startswith`, `commonpath`,
+  `is_relative_to` or `relative_to`, or calls such a function), or bound from one of those calls. Calls that only
+  compute a path string (`IsPurePathFunc`: `os.path.join`, `os.path.realpath`, `os.path.expanduser`, ...) are not
+  path sinks.
 - **Taint sources of static batch 7** (`analysis/taint.go`, `taint_repo.go`, schema 53) — the pass has four modes
   (`taintMode`), each with its own source and sink pairs (`taintMode.allowed`); the tool mode keeps every batch 6 flow
   and adds `secret_env` to `return_value` (a `return` statement, or the expression body of a TypeScript arrow
@@ -2635,6 +2649,7 @@ internal/
 │   ├── heuristics.go            Domain helpers shared by every detector path:
 │   │                            FindFunctionNode, IsHTTPCall, ResolveClientAliases,
 │   │                            IsHTTPCallNode, IsPathishParam.
+│   ├── local_flow.go            One-function local name flow for tool_param_reaches_url and call_uses_unnormalized_path_param (LocalBindings, ValueRefs, PropagateNames, PathValidators).
 │   ├── py_self_clients.go       ResolveSelfClients: self.<attr> HTTP clients built once in the same class's __init__.
 │   ├── scoring.go               Per-surface + overall scoring.
 │   └── detectors/               Detector interface + Registry runtime only.

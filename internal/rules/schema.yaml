@@ -318,9 +318,17 @@ rules:
 #
 #
 #   call_uses_unnormalized_path_param:
-#       Per-param path-flow check. Tracks WHICH params have been normalized
-#       — fires only on params that flow into a matching call AND have NOT
-#       been .resolve()'d / realpath()'d in the same function. Per-param
+#       Per-param path-flow check. Tracks WHICH params (and local names bound
+#       from them, `full = os.path.join(root, path)`) have been validated —
+#       fires only on names that flow into a matching call AND have NOT been
+#       validated in the same function. Validated: read inside
+#       os.path.realpath(...) or <x>.resolve(), passed to a same-file path
+#       validator (a function whose body checks a realpath or .resolve() value against a root with
+#       startswith / commonpath / is_relative_to / relative_to, or calls one),
+#       or bound from one of those calls. Calls that only compute a path
+#       string (os.path.join, os.path.realpath, os.path.expanduser, ...) are
+#       not sinks, and the `path` attribute in os.path.* is not the
+#       parameter. Cross-file validators are not followed. Per-param
 #       tracking avoids the false-negative where one normalized param
 #       suppresses findings on an unrelated unnormalized one.
 #
@@ -373,6 +381,19 @@ rules:
 #       returns end the flow. The finding is placed on the call line. A separate predicate so a binary
 #       below 63 skips the rules with META-005 instead of rejecting the file (MCP-224 precedent). MCP-234,
 #       LC-207.
+#
+#   tool_param_reaches_url: true | false
+#       Schema 64. A caller-chosen parameter of a Python tool reaches the URL of an
+#       HTTP call in the tool's own function: the first positional argument (the
+#       second for .request(method, url)), url=, or base_url= on an httpx client
+#       constructor, directly or through local names bound from it (assignment,
+#       f-string, concatenation, a call over it, a for loop). A URL built only from
+#       module constants, environment or settings values does not count, nor does a
+#       tool with no parameter. Parameters typed int, float, bool, Literal or an
+#       Enum, and context parameters, are not sources. A key used to look a value up
+#       (TABLE[key], table.get(key)) does not carry the parameter. No guard ends the
+#       flow; pair with has_body_text for an allow-list credit. Other languages
+#       return false. A binary below 64 skips the rule with META-005. MCP-008.
 #
 #   tool_flow_reaches_sink:
 #       Fires when the one-function taint pass (internal/analysis/taint*.go) found a

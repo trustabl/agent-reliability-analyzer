@@ -273,6 +273,16 @@ func PredHasDynamicURLCall(t models.ToolDef, pf analysis.ParsedFile) bool {
 	return found
 }
 
+// PredToolParamReachesURL reports whether a caller-chosen parameter of a
+// Python tool reaches the URL of an HTTP call in the tool's own function
+// (schema 64; analysis.ToolParamReachesHTTPURL). Unlike has_dynamic_url_call,
+// a URL built only from module constants, environment or settings values does
+// not count, and a tool with no such parameter never matches. Other languages
+// return false.
+func PredToolParamReachesURL(t models.ToolDef, pf analysis.ParsedFile) bool {
+	return analysis.ToolParamReachesHTTPURL(t, pf)
+}
+
 // PredHasUnpinnedSchemeURLCall reports whether the tool makes an HTTP call whose
 // URL is dynamic and does not begin with a literal https:// prefix (see
 // analysis.URLArgSchemePinned). TypeScript reads the url_scheme_unpinned fact.
@@ -581,10 +591,19 @@ func PredCallWithoutKwarg(expr CallWithoutKwargExpr, t models.ToolDef, pf analys
 	return found
 }
 
-// PredCallUsesUnnormalizedPathParam mirrors the per-param CSDK-004 detector:
-// fires when a path-like parameter flows to an I/O call AND that specific
-// param has not been normalized (.resolve()/realpath()) earlier in the
-// function. Returns true on the first unsafe pairing.
+// PredCallUsesUnnormalizedPathParam fires when a path-like parameter, or a
+// local name bound from one (analysis.LocalBindings), reaches an argument of an
+// I/O call (expr.Callees / expr.CalleePrefixes) without being validated
+// anywhere in the function. Validated means: the name is normalized
+// (os.path.realpath(...) or <x>.resolve() over an expression that reads it), is
+// passed to a same-file path validator (analysis.PathValidators: a function
+// that checks a normalized value against a root with startswith / commonpath /
+// is_relative_to / relative_to), or is bound from one of those calls. Per-name:
+// a tool with two path params and one .resolve() still fires on the
+// unresolved one. Calls that only compute a path string (os.path.join,
+// os.path.realpath, os.path.expanduser, ... analysis.IsPurePathFunc) are not
+// sinks, and the attribute name in os.path.* is not read as the parameter
+// `path`. Returns true on the first unsafe pairing.
 func PredCallUsesUnnormalizedPathParam(expr CallUsesUnnormalizedPathParamExpr, t models.ToolDef, pf analysis.ParsedFile) bool {
 	root := analysis.FindFunctionNode(t, pf)
 	if root == nil {
@@ -599,7 +618,21 @@ func PredCallUsesUnnormalizedPathParam(expr CallUsesUnnormalizedPathParamExpr, t
 	if len(pathish) == 0 {
 		return false
 	}
-	normalized := normalizedPathParams(root, pf.Source, pathish)
+	src := pf.Source
+	validators := analysis.PathValidators(pf)
+	bindings := analysis.LocalBindings(root, src)
+	validating := func(b analysis.LocalBinding) bool {
+		return analysis.IsPathValidatingValue(b.Value, src, validators)
+	}
+	safe := validatedPathNames(root, src, validators)
+	for _, b := range bindings {
+		if validating(b) {
+			for _, n := range b.Targets {
+				safe[n] = true
+			}
+		}
+	}
+	followed := analysis.PropagateNames(bindings, src, pathish, safe, validating)
 
 	calleeSet := make(map[string]struct{}, len(expr.Callees))
 	for _, c := range expr.Callees {
@@ -617,7 +650,10 @@ func PredCallUsesUnnormalizedPathParam(expr CallUsesUnnormalizedPathParamExpr, t
 		if fn == nil {
 			return true
 		}
-		callee := astutil.NodeText(fn, pf.Source)
+		callee := astutil.NodeText(fn, src)
+		if analysis.IsPurePathFunc(callee) {
+			return true
+		}
 		matches := false
 		if _, ok := calleeSet[callee]; ok {
 			matches = true
@@ -637,70 +673,35 @@ func PredCallUsesUnnormalizedPathParam(expr CallUsesUnnormalizedPathParamExpr, t
 		if args == nil {
 			return true
 		}
-		astutil.Walk(args, func(arg *sitter.Node) bool {
-			if found {
-				return false
-			}
-			if arg.Type() != "identifier" {
-				return true
-			}
-			name := astutil.NodeText(arg, pf.Source)
-			if pathish[name] && !normalized[name] {
+		for _, name := range analysis.ValueRefs(args, src) {
+			if followed[name] && !safe[name] {
 				found = true
 				return false
 			}
-			return true
-		})
-		return !found
+		}
+		return true
 	})
 	return found
 }
 
-// normalizedPathParams returns the set of pathish identifier names that
-// appear as the receiver of .resolve() or as the argument to realpath()
-// inside fn. Mirrors the discovery logic in the original CSDK-004 detector.
-func normalizedPathParams(fn *sitter.Node, src []byte, pathish map[string]bool) map[string]bool {
+// validatedPathNames returns the names fn reads inside a normalization
+// (the argument of realpath, the receiver of .resolve()) or in the arguments
+// of a call to a same-file path validator.
+func validatedPathNames(fn *sitter.Node, src []byte, validators map[string]bool) map[string]bool {
 	out := map[string]bool{}
 	astutil.Walk(fn, func(n *sitter.Node) bool {
 		if n.Type() != "call" {
 			return true
 		}
-		fnNode := n.ChildByFieldName("function")
-		if fnNode == nil {
-			return true
-		}
-		callee := astutil.NodeText(fnNode, src)
-		if callee == "realpath" || callee == "os.path.realpath" {
-			if args := n.ChildByFieldName("arguments"); args != nil {
-				count := int(args.NamedChildCount())
-				for i := 0; i < count; i++ {
-					c := args.NamedChild(i)
-					if c.Type() == "identifier" {
-						name := astutil.NodeText(c, src)
-						if pathish[name] {
-							out[name] = true
-							break
-						}
-					}
-				}
+		if subj := analysis.PathNormalizeSubject(n, src); subj != nil {
+			for _, name := range analysis.ValueRefs(subj, src) {
+				out[name] = true
 			}
-			return true
 		}
-		if fnNode.Type() == "attribute" {
-			attr := fnNode.ChildByFieldName("attribute")
-			if attr != nil && astutil.NodeText(attr, src) == "resolve" {
-				obj := fnNode.ChildByFieldName("object")
-				if obj != nil {
-					astutil.Walk(obj, func(m *sitter.Node) bool {
-						if m.Type() != "identifier" {
-							return true
-						}
-						name := astutil.NodeText(m, src)
-						if pathish[name] {
-							out[name] = true
-						}
-						return true
-					})
+		if h := analysis.SameFileCallee(n, src); h != "" && validators[h] {
+			if args := n.ChildByFieldName("arguments"); args != nil {
+				for _, name := range analysis.ValueRefs(args, src) {
+					out[name] = true
 				}
 			}
 		}

@@ -17,9 +17,12 @@ rules:
     applies_to:
       - mcp_tool
     scope: tool
+    # tool_param_reaches_url (schema 64) needs a tool parameter in the URL: a
+    # URL built only from module constants or environment values, and a tool
+    # with no parameter, do not match (has_dynamic_url_call matched both).
     match:
       all:
-        - has_dynamic_url_call: true
+        - tool_param_reaches_url: true
         - not:
             has_body_text:
               - ".hostname not in"
@@ -31,8 +34,8 @@ rules:
               - "HOST_ALLOWLIST"
               - "host_allowlist"
     explanation: >
-      This MCP tool issues an HTTP request to a URL built from a parameter or an
-      interpolated string rather than a fixed literal. Because MCP tool
+      This MCP tool issues an HTTP request to a URL built from one of its own
+      parameters rather than from fixed or operator-configured values. Because MCP tool
       arguments come from a connecting client (and a model choosing values from
       conversation context), an attacker who can shape that context can drive
       the request at an arbitrary host — including internal addresses the server

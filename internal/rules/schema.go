@@ -87,6 +87,9 @@ type MatchExpr struct {
 	// ToolParamReachesTemplateSource (schema 63): a parameter reaches the template text of a
 	// Jinja or Flask template call; the template_source sink of the same taint pass.
 	ToolParamReachesTemplateSource *bool `yaml:"tool_param_reaches_template_source,omitempty"`
+	// ToolParamReachesURL (schema 64): a caller-chosen tool parameter (Python) reaches the URL of
+	// an HTTP call in the tool's own function; see analysis.ToolParamReachesHTTPURL.
+	ToolParamReachesURL *bool `yaml:"tool_param_reaches_url,omitempty"`
 
 	// Tool-scope decorator predicates
 	ToolDecoratorKwargValue   *ToolDecoratorKwargValueExpr `yaml:"tool_decorator_kwarg_value,omitempty"`
@@ -463,10 +466,12 @@ type CallWithoutKwargExpr struct {
 	Missing string   `yaml:"missing"`
 }
 
-// CallUsesUnnormalizedPathParamExpr fires when a path-like param flows to an
-// I/O call AND that specific param has not been normalized
-// (.resolve()/realpath()) elsewhere in the function. Per-param: a tool with
-// two path params and one .resolve() still fires on the unresolved one.
+// CallUsesUnnormalizedPathParamExpr fires when a path-like param (or a local
+// name bound from it) flows to an I/O call AND that name has not been
+// validated in the function: normalized (.resolve()/realpath()) or passed to a
+// same-file path validator. Per-name: a tool with two path params and one
+// .resolve() still fires on the unresolved one. See
+// PredCallUsesUnnormalizedPathParam.
 type CallUsesUnnormalizedPathParamExpr struct {
 	Callees        []string `yaml:"callees,omitempty"`
 	CalleePrefixes []string `yaml:"callee_prefixes,omitempty"`

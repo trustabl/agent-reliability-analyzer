@@ -175,4 +175,9 @@ package rules
 // new template_source sink. The closed sink sets of tool_source_reaches_sink and
 // repo_source_reaches_sink do not gain it, so a binary below 63 skips the rules that use these
 // predicates with META-005 instead of rejecting the files that hold them.
-const SupportedSchemaVersion = 63
+//
+// Schema 64 adds tool_param_reaches_url (tool scope, Python): a caller-chosen tool parameter
+// reaches the URL of an HTTP call in the tool's own function. MCP-008 moves to it from
+// has_dynamic_url_call, which also matched URLs built from module constants and environment
+// values. A binary below 64 skips MCP-008 with META-005.
+const SupportedSchemaVersion = 64
