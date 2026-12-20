@@ -35,8 +35,10 @@ behavior was removed when the loader adopted strict decoding).
 
 - **`tool`** — fires per tool definition.
   - **Input**: a `ToolDef` — discovery produces these from a
-    `@function_tool`-decorated function (`openai_tool`), a `@tool` /
-    `@claude_tool` / `claude_agent_sdk` function (`claude_sdk_tool`), the
+    `@function_tool`-decorated function (`openai_tool`), a `@tool` bound to
+    `claude_agent_sdk` / `claude_code_sdk` (`claude_sdk_tool`; a `@tool` from
+    any other module, or in a file that does not import the Claude SDK, is not
+    one), the
     Claude TS SDK `tool(...)` factory call (also `claude_sdk_tool`), a
     `@server.tool` / `@mcp.tool` / `.register_tool` MCP registration
     (`mcp_tool`), or a bare shell-invoking function (`shell_invocation`) —

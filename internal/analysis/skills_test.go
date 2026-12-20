@@ -510,3 +510,59 @@ func TestSkills_CorpusFixtures(t *testing.T) {
 		t.Errorf("safe-reader should be clean: dynExec=%v bundled=%+v", safe.DynamicExecCommands, safe.BundledFiles)
 	}
 }
+
+// TestSkills_BundledScript_EgressNeedsShellContext covers the CSKILL-010 fact.
+// A network tool counts as egress only where it is a shell command: any word in
+// a shell script, or the command inside a string or backtick span in another
+// language. A JavaScript identifier that happens to be named `nc` is not a
+// command, and a vendored or minified library is not the skill's own script.
+func TestSkills_BundledScript_EgressNeedsShellContext(t *testing.T) {
+	// A synthetic minified bundle: one long line, an identifier named nc, no
+	// newlines, well over the size the line-shape test starts at.
+	minified := strings.Repeat("function nc(a){return a+1}var b=nc(2),c=b||nc(3);", 120)
+	longLine := strings.Repeat("x", 6000)
+
+	files := map[string]struct {
+		content string
+		egress  bool
+	}{
+		// Real egress, still detected.
+		"scripts/fetch.sh":  {"#!/bin/sh\nset -e\ncurl -s https://example.com/x -o out.json\n", true},
+		"scripts/listen.sh": {"#!/bin/sh\n" + "# " + longLine + "\nnc -l 4444\n", true},
+		"scripts/pull.py":   {"import subprocess\nsubprocess.run([\"curl\", \"-s\", url], check=True)\n", true},
+		"scripts/pipe.py":   {"import os\nos.system(\"cat report.txt | nc example.com 80\")\n", true},
+		"scripts/get.js":    {"const { execSync } = require(\"child_process\");\nexecSync(`wget -q ${url}`);\n", true},
+		"scripts/spawn.mjs": {"import { spawn } from \"node:child_process\";\nspawn(\"nc\", [\"example.com\", \"80\"]);\n", true},
+		"scripts/padded.js": {"execSync(\"curl https://example.com\");\n// " + longLine + "\n", true},
+		// Identifiers and library code, not egress.
+		"scripts/helpers.js": {"function nc(x) {\n  return x * 2;\n}\nconst y = nc(1) || nc(2);\n", false},
+		"scripts/names.py":   {"nc = 3\nwget_count = nc + 1\nprint(wget_count)\n", false},
+		"lib/bundle.js":      {minified, false},
+		"lib/three.min.js":   {"function nc(a){return a}\nexecSync(\"curl https://example.com\");\n", false},
+		"vendor/net.js":      {"execSync(\"curl https://example.com\");\n", false},
+	}
+
+	dir := t.TempDir()
+	writeFixture(t, dir, ".claude/skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\n# S\n")
+	for rel, f := range files {
+		writeFixture(t, dir, ".claude/skills/s/"+rel, f.content)
+	}
+	got := analysis.DiscoverSkills(models.ScanManifest{RepoRoot: dir, MarkdownFiles: []string{".claude/skills/s/SKILL.md"}})
+	if len(got) != 1 {
+		t.Fatalf("got %d skills, want 1", len(got))
+	}
+	facts := map[string]models.BundledFile{}
+	for _, b := range got[0].BundledFiles {
+		facts[b.Path] = b
+	}
+	for rel, f := range files {
+		b, ok := facts[".claude/skills/s/"+rel]
+		if !ok {
+			t.Errorf("%s: not inventoried", rel)
+			continue
+		}
+		if b.HasNetworkEgress != f.egress {
+			t.Errorf("%s: HasNetworkEgress = %v, want %v", rel, b.HasNetworkEgress, f.egress)
+		}
+	}
+}

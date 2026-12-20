@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"bytes"
 	"github.com/trustabl/trustabl/internal/pathclass"
 	"io"
 	"io/fs"
@@ -240,9 +241,18 @@ var (
 	// matched against comment-stripped content so a word like `curl` or
 	// `credentials` mentioned only in a comment is not read as a real call.
 	bundledCommentRe = regexp.MustCompile(`(?m)#.*$`)
-	// bundledEgressRe matches a network-egress invocation in a bundled script
-	// (curl / wget / nc / ...). Mirrors the dynamic-exec egress check.
+	// bundledEgressRe matches a network-egress invocation in a bundled shell
+	// script (curl / wget / nc / ...). Mirrors the dynamic-exec egress check. In
+	// a shell script every word can be a command, so a bare word match is used.
 	bundledEgressRe = regexp.MustCompile(`(?i)\b(?:curl|wget|nc|ncat|telnet|scp|sftp|rsync)\b`)
+	// bundledEgressCmdRe matches the same tools in a non-shell script (Python,
+	// JavaScript, Ruby, ...) only where they are a shell command: the first word
+	// of a string or backtick span (`"curl ...`, `["wget", url]`, `` `nc -l` ``,
+	// `spawn("nc", ...)`), or a word after a shell separator or `$(` inside one
+	// (`"echo x | nc host 80"`). The tool name must end at a space, a quote or
+	// the line end, so an identifier is never a command: a minified `nc(` or
+	// `a||nc(b)`, or a Python `nc = 3`, does not match.
+	bundledEgressCmdRe = regexp.MustCompile("(?im)(?:[\"'`]\\s*(?:sudo\\s+)?|[|;&]\\s*|\\$\\(\\s*)(?:curl|wget|nc|ncat|telnet|scp|sftp|rsync)(?:\\.exe)?(?:[\\s\"'`]|$)")
 	// bundledSecretRe matches a credential/secret read in a bundled script.
 	bundledSecretRe = regexp.MustCompile(`(?i)gh\s+auth|printenv|\$(?:AWS|GH|GITHUB|OPENAI|ANTHROPIC|HF|NPM|SLACK|GOOGLE|GCP|AZURE)[A-Z0-9_]*|\bid_rsa\b|\bcredentials\b|\.aws/|\.ssh/|\.netrc\b|access[_-]?key|secret[_-]?key|api[_-]?key`)
 	// bundledSecretLiteralRe matches a hardcoded secret VALUE committed in a
@@ -328,11 +338,14 @@ func bundledFiles(repoRoot, skillPath string) []models.BundledFile {
 					if !isTest {
 						bf.CharsetHazard = bundledCharsetHazard(d.Name(), content)
 					}
-					if bf.Kind == "script" {
+					if bf.Kind == "script" && !isVendoredOrMinified(bf.Path, content) {
 						// Egress / secret-read describe executed behavior, so strip `#`
 						// line comments first: `# never curl secrets` is not a real call.
+						// A vendored or minified library is not the skill's own script:
+						// its identifiers (`nc(`) and option names (`credentials:`) are
+						// not commands or secret reads, so it is not judged for these.
 						code := bundledCommentRe.ReplaceAll(content, nil)
-						bf.HasNetworkEgress = bundledEgressRe.Match(code)
+						bf.HasNetworkEgress = bundledScriptEgress(d.Name(), code)
 						bf.ReadsSecrets = bundledSecretRe.Match(code)
 						if !isTest {
 							scriptFacts(&bf, d.Name(), content)
@@ -346,6 +359,70 @@ func bundledFiles(repoRoot, skillPath string) []models.BundledFile {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
+}
+
+// shellScriptExts are the bundled-script extensions whose every line is a shell
+// command, so a tool name is judged as a word, not only inside a string.
+var shellScriptExts = map[string]bool{
+	".sh": true, ".bash": true, ".zsh": true, ".fish": true, ".ps1": true, ".bat": true, ".cmd": true,
+}
+
+// bundledScriptEgress reports whether a bundled script's comment-stripped code
+// runs a network tool. A shell script matches on the tool word; any other
+// script matches only where the tool is a shell command (bundledEgressCmdRe).
+func bundledScriptEgress(name string, code []byte) bool {
+	if shellScriptExts[strings.ToLower(filepath.Ext(name))] {
+		return bundledEgressRe.Match(code)
+	}
+	return bundledEgressCmdRe.Match(code)
+}
+
+// vendoredDirs are path segments that hold third-party code a skill ships
+// rather than writes: package-manager output and vendored copies.
+var vendoredDirs = map[string]bool{
+	"node_modules": true, "bower_components": true, "vendor": true, "vendors": true,
+	"third_party": true, "third-party": true, "thirdparty": true,
+}
+
+const (
+	// minifiedMinBytes is the smallest JavaScript file judged by its line shape.
+	// A short script with one long line is still the author's own code.
+	minifiedMinBytes = 4 << 10
+	// minifiedAvgLineBytes is the average line length above which a JavaScript
+	// file reads as minified or bundled; hand-written code stays far below it.
+	minifiedAvgLineBytes = 300
+)
+
+// isVendoredOrMinified reports whether a bundled file is third-party library
+// code rather than the skill's own script: a file under a vendored directory,
+// a `.min.` / `.bundle.` JavaScript file, or a JavaScript file whose lines are
+// so long on average that it can only be minified or bundled output. The line
+// shape test is for the JavaScript family only, so a shell or Python script
+// cannot opt out of judgement by adding one long line, and it ignores comments.
+func isVendoredOrMinified(relPath string, content []byte) bool {
+	segs := strings.Split(strings.ToLower(relPath), "/")
+	for _, seg := range segs[:len(segs)-1] {
+		if vendoredDirs[seg] {
+			return true
+		}
+	}
+	name := segs[len(segs)-1]
+	switch filepath.Ext(name) {
+	case ".js", ".mjs", ".cjs":
+	default:
+		return false
+	}
+	if strings.Contains(name, ".min.") || strings.Contains(name, ".bundle.") {
+		return true
+	}
+	// Comments do not count towards the shape, so padding a script with one long
+	// comment line does not make it read as minified.
+	content = stripScriptComments(name, content)
+	if len(content) < minifiedMinBytes {
+		return false
+	}
+	lines := bytes.Count(content, []byte{'\n'}) + 1
+	return len(content)/lines > minifiedAvgLineBytes
 }
 
 // classifyBundledFile buckets a bundled file by extension. "script" is the

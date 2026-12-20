@@ -229,11 +229,13 @@ func kindFromDecorators(decs []*sitter.Node, src []byte, toolImports map[string]
 		case callee == "tool":
 			// Bare @tool that no import resolved (a star-import or a locally
 			// defined `tool`): fall back to file-level import presence. A file
-			// that imports exactly one of the @tool-exporting SDKs routes there;
-			// the historical Claude default holds when none — or more than one —
-			// are present. The extra !crewaiImport / !lcImport guards are no-ops
-			// for existing repos (those flags were always false before CrewAI),
-			// so this only adds the new CrewAI arm without changing prior routing.
+			// that imports exactly one of the @tool-exporting SDKs routes there.
+			// It is a Claude tool only when the file imports the Claude SDK: a
+			// `tool` decorator is a common name (a project's own framework, an
+			// unmodelled agent library), and an `anthropic` dependency alone
+			// says nothing about where the decorator comes from. Unresolved, it
+			// is not discovered, so Claude rules never fire on code that does
+			// not import the Claude SDK.
 			if lcImport && !claudeImport && !crewaiImport && !strandsImport {
 				return models.KindLangChainTool
 			}
@@ -243,14 +245,23 @@ func kindFromDecorators(decs []*sitter.Node, src []byte, toolImports map[string]
 			if strandsImport && !claudeImport && !lcImport && !crewaiImport {
 				return models.KindStrandsTool
 			}
-			return models.KindClaudeSDKTool
+			if claudeImport {
+				return models.KindClaudeSDKTool
+			}
+			return models.KindUnknown
 		// Strands, module-qualified after `import strands`.
 		case callee == "strands.tool":
 			return models.KindStrandsTool
-		case callee == "claude_tool" || last == "claude_tool",
-			callee == "agent.tool",
-			strings.HasPrefix(callee, "claude_agent_sdk."):
+		case strings.HasPrefix(callee, "claude_agent_sdk."), strings.HasPrefix(callee, "claude_code_sdk."):
 			return models.KindClaudeSDKTool
+		// The other Claude shapes are generic names too, so they count only in
+		// a file that imports the Claude SDK.
+		case callee == "claude_tool" || last == "claude_tool",
+			callee == "agent.tool":
+			if claudeImport {
+				return models.KindClaudeSDKTool
+			}
+			return models.KindUnknown
 		// MCP registrations.
 		case callee == "server.tool" || callee == "mcp.tool",
 			last == "register_tool":
@@ -266,16 +277,13 @@ func kindFromDecorators(decs []*sitter.Node, src []byte, toolImports map[string]
 // `claude_tool` is Claude-only but tracked so an aliased import still resolves.
 var trackedToolDecoratorNames = map[string]bool{"tool": true, "claude_tool": true}
 
-// isUncoveredToolModule reports whether mod is a framework that exports its own
-// `tool` decorator but has no Trustabl tool model yet (smolagents). A `@tool`
-// imported from it is not a Claude Agent SDK tool.
-func isUncoveredToolModule(mod string) bool {
-	return mod == "smolagents" || strings.HasPrefix(mod, "smolagents.")
-}
-
 // collectToolImports maps a file's locally-bound tool-decorator names to the SDK
 // that exported them, by inspecting `from <module> import <name> [as <alias>]`
 // statements. Only the ambiguous names in trackedToolDecoratorNames are recorded.
+// A name imported from any module that is not a modelled SDK (smolagents, a
+// project's own `from myframework.core.tool import tool`, a relative import) is
+// recorded as Unknown: the decorator resolves to that import, so it is not
+// discovered as a tool and never falls through to the Claude fallback.
 // When the same name is imported from two SDKs in one file, the last import wins
 // — matching Python's runtime binding. Used by kindFromDecorators to disambiguate
 // `@tool` between the Claude SDK and LangChain regardless of what else the file
@@ -293,18 +301,16 @@ func collectToolImports(pf ParsedFile) map[string]models.ToolKind {
 			sdk = models.KindLangChainTool
 		case isCrewAIModule(module):
 			sdk = models.KindCrewAITool
-		case module == "claude_agent_sdk" || strings.HasPrefix(module, "claude_agent_sdk."):
+		case isClaudeSDKModule(module):
 			sdk = models.KindClaudeSDKTool
-		case isUncoveredToolModule(module):
-			// A `tool` bound by a framework Trustabl does not model yet. Record
-			// it as Unknown so the bare `@tool` is not discovered at all, rather
-			// than falling through to the historical Claude default and loading
-			// Claude rules on code that never imports the Claude SDK.
-			sdk = models.KindUnknown
 		case isStrandsModule(module):
 			sdk = models.KindStrandsTool
 		default:
-			return true
+			// A `tool` bound by a module Trustabl does not model. Record it as
+			// Unknown so the bare `@tool` is not discovered at all, rather than
+			// falling through to the file-level fallback and loading Claude rules
+			// on code whose decorator comes from somewhere else.
+			sdk = models.KindUnknown
 		}
 		for i := 0; i < int(n.ChildCount()); i++ {
 			c := n.Child(i)
