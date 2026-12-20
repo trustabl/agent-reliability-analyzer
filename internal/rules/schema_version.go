@@ -177,7 +177,8 @@ package rules
 // predicates with META-005 instead of rejecting the files that hold them.
 //
 // Schema 64 adds tool_param_reaches_url (tool scope, Python): a caller-chosen tool parameter
-// reaches the URL of an HTTP call in the tool's own function. MCP-008 moves to it from
-// has_dynamic_url_call, which also matched URLs built from module constants and environment
-// values. A binary below 64 skips MCP-008 with META-005.
+// reaches the URL of an HTTP call in the tool's own function. MCP-008 and the other Python
+// SSRF rules (CSDK-009, OAI-018, ADK-012, LC-005, PYD-005, CREW-005, AG2-011) move to it
+// from has_dynamic_url_call, which also matched URLs built from module constants and
+// environment values. A binary below 64 skips those rules with META-005.
 const SupportedSchemaVersion = 64

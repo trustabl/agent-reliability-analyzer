@@ -2,6 +2,7 @@ package rules_test
 
 import (
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/trustabl/trustabl/internal/models"
@@ -16,7 +17,8 @@ import (
 //     (tool_param_reaches_url).
 //   - The path rules (call_uses_unnormalized_path_param) missed validation done
 //     as os.path.realpath(...) plus a root check, or in a same-file helper, and
-//     read the `path` in os.path.* as the parameter `path`.
+//     read the `path` in os.path.* as the parameter `path`. A realpath or
+//     .resolve() with no root check does not count as validation.
 
 // mcp008FPCases are fire/silent cases for MCP-008's parameter-to-URL gate.
 var mcp008FPCases = []policyRuleCase{
@@ -215,6 +217,43 @@ def _is_hidden(p):
     name = os.path.basename(os.path.realpath(p))
     return name.startswith(".")
 `, true},
+	{"fires on realpath with no root check", `
+import os
+def read_file(path: str) -> str:
+    """Read a file."""
+    target = os.path.realpath(path)
+    with open(target, encoding="utf-8") as f:
+        return f.read()
+`, true},
+	{"fires on Path.resolve() with no root check", `
+from pathlib import Path
+def read_file(file_path: str) -> str:
+    """Read a file."""
+    p = Path(file_path).resolve()
+    with open(p, "r") as f:
+        return f.read()
+`, true},
+	{"fires when the realpath is checked but the raw path is opened", `
+import os
+ROOT = "/srv/data"
+def read_file(path: str, other_path: str) -> str:
+    """Read a file."""
+    real = os.path.realpath(other_path)
+    if not real.startswith(ROOT + os.sep):
+        return "denied"
+    with open(os.path.realpath(path), encoding="utf-8") as f:
+        return f.read()
+`, true},
+	{"silent on an inline realpath root check", `
+import os
+ROOT = "/srv/data"
+def read_file(path: str) -> str:
+    """Read a file."""
+    if not os.path.realpath(path).startswith(ROOT + os.sep):
+        return "denied"
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+`, false},
 
 	// Silent: the path is validated before I/O.
 	{"silent on realpath plus a startswith root check", `
@@ -313,6 +352,35 @@ def plan_write(path: str, content: str) -> str:
 func TestMCP008ParamURLRegressions(t *testing.T) {
 	for _, tc := range mcp008FPCases {
 		t.Run(tc.name, func(t *testing.T) { runToolRuleCase(t, tc) })
+	}
+}
+
+// pythonSSRFRuleKinds are the other Python SSRF rules that share MCP-008's
+// tool_param_reaches_url gate, with the tool kind each applies to. LC-115 is
+// not one of them: it keeps has_dynamic_url_call.
+var pythonSSRFRuleKinds = map[string]models.ToolKind{
+	"CSDK-009": models.KindClaudeSDKTool,
+	"OAI-018":  models.KindOpenAITool,
+	"ADK-012":  models.KindADKFunctionTool,
+	"LC-005":   models.KindLangChainTool,
+	"PYD-005":  models.KindPydanticAITool,
+	"CREW-005": models.KindCrewAITool,
+	"AG2-011":  models.KindAutoGenTool,
+}
+
+// TestPythonSSRFRulesParamURLRegressions runs MCP-008's fire/silent shapes
+// against every other Python SSRF rule.
+func TestPythonSSRFRulesParamURLRegressions(t *testing.T) {
+	ids := make([]string, 0, len(pythonSSRFRuleKinds))
+	for id := range pythonSSRFRuleKinds {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		for _, c := range mcp008FPCases {
+			tc := policyRuleCase{name: id + strings.TrimPrefix(c.name, "MCP-008"), ruleID: id, kind: pythonSSRFRuleKinds[id], src: c.src, wantFires: c.wantFires}
+			t.Run(tc.name, func(t *testing.T) { runToolRuleCase(t, tc) })
+		}
 	}
 }
 

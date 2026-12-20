@@ -122,8 +122,8 @@ def also_not():
 
 // smolagents exports its own `@tool`. A file that imports it (and not the Claude
 // SDK) must not have its tools classified as Claude Agent SDK tools: that marked
-// smolagents projects as claude_agent_sdk and fired Claude rules on them. Until
-// smolagents is modelled, its `@tool` functions are not discovered at all.
+// smolagents projects as claude_agent_sdk and fired Claude rules on them. The
+// generic discovery leaves them alone; DiscoverSmolagentsTools emits them.
 func TestKindFromDecorators_SmolagentsToolIsNotClaude(t *testing.T) {
 	src := `from smolagents import CodeAgent, HfApiModel, load_tool, tool
 

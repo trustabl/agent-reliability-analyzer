@@ -719,13 +719,14 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   writes of plain names (assignment, tuple unpack, augmented assignment, walrus, `for` and comprehension targets);
   `ValueRefs` lists the names an expression reads (not the attribute name of `x.attr`, a keyword name, a subscript
   key or the arguments of `.get(...)`); `PropagateNames` follows them to a fixed point. `tool_param_reaches_url`
-  (`ToolParamReachesHTTPURL`, MCP-008) seeds it with the tool's caller-chosen parameters (`ToolSourceParams`: the
+  (`ToolParamReachesHTTPURL`; MCP-008 and the other Python SSRF rules, not LC-115) seeds it with the tool's caller-chosen parameters (`ToolSourceParams`: the
   taint pass's exclusions of context, `int`, `float`, `bool`, `Literal` and `Enum` parameters) and looks for one in
   the URL argument of an `IsHTTPCallNode` call; no guard ends the flow, so the allow-list credit stays in the rule's
   `has_body_text`. `call_uses_unnormalized_path_param` seeds it with the path-like parameters and does not follow a
-  name once it is validated: read inside `realpath` / `.resolve()` (`PathNormalizeSubject`), passed to a same-file
-  validator (`PathValidators`: a function that checks a normalized value against a root with `startswith`, `commonpath`,
-  `is_relative_to` or `relative_to`, or calls such a function), or bound from one of those calls. Calls that only
+  name once it is validated: read inside a `realpath` / `.resolve()` (`PathNormalizeSubject`) whose value the
+  function checks against a root with `startswith`, `commonpath`, `is_relative_to` or `relative_to`
+  (`CheckedPathNames`), passed to a same-file validator (`PathValidators`: a function that does such a check, or
+  calls one), or bound from one of those. A `realpath` / `.resolve()` with no root check does not validate. Calls that only
   compute a path string (`IsPurePathFunc`: `os.path.join`, `os.path.realpath`, `os.path.expanduser`, ...) are not
   path sinks.
 - **Taint sources of static batch 7** (`analysis/taint.go`, `taint_repo.go`, schema 53) — the pass has four modes

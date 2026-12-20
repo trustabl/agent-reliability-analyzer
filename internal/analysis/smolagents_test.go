@@ -91,6 +91,37 @@ func TestDiscoverSmolagentsTools(t *testing.T) {
 	}
 }
 
+// `from smolagents import *` binds `tool`: the bare @tool is a smolagents tool,
+// and the generic discovery does not fall back to the Claude Agent SDK for it.
+func TestDiscoverSmolagentsTools_StarImport(t *testing.T) {
+	src := `from smolagents import *
+
+@tool
+def get_time(timezone: str) -> str:
+    """Return the local time in a timezone.
+
+    Args:
+        timezone: An IANA timezone name.
+    """
+    return timezone
+
+agent = CodeAgent(tools=[get_time], model=InferenceClientModel())
+`
+	pf := parsePyFile(t, "app.py", src)
+	got := analysis.DiscoverSmolagentsTools([]analysis.ParsedFile{pf})
+	if len(got) != 1 || got[0].Name != "get_time" || got[0].Kind != models.KindSmolagentsTool {
+		t.Fatalf("got %+v, want get_time as %q", got, models.KindSmolagentsTool)
+	}
+	if agents := analysis.DiscoverSmolagentsAgents([]analysis.ParsedFile{pf}); len(agents) != 1 {
+		t.Errorf("got %d agents, want the star-imported CodeAgent", len(agents))
+	}
+	for _, td := range analysis.DiscoverToolsFromParsed([]analysis.ParsedFile{pf}) {
+		if td.Kind == models.KindClaudeSDKTool {
+			t.Errorf("%s: classified as %q after `from smolagents import *`", td.Name, td.Kind)
+		}
+	}
+}
+
 func TestDiscoverSmolagentsTools_Silent(t *testing.T) {
 	cases := map[string]string{
 		"claude tool bound last": `from smolagents import tool
@@ -110,6 +141,20 @@ def other(x):
 class Mine(Tool):
     def forward(self, x):
         return x
+`,
+		"star import alongside the Claude SDK": `from smolagents import *
+from claude_agent_sdk import tool
+
+@tool
+def real_claude(args):
+    return args
+`,
+		"star import rebound by a later from-import": `from smolagents import *
+from mylib import tool
+
+@tool
+def other(x):
+    return x
 `,
 		"no smolagents import": `from langchain_core.tools import tool
 

@@ -594,11 +594,13 @@ func PredCallWithoutKwarg(expr CallWithoutKwargExpr, t models.ToolDef, pf analys
 // PredCallUsesUnnormalizedPathParam fires when a path-like parameter, or a
 // local name bound from one (analysis.LocalBindings), reaches an argument of an
 // I/O call (expr.Callees / expr.CalleePrefixes) without being validated
-// anywhere in the function. Validated means: the name is normalized
-// (os.path.realpath(...) or <x>.resolve() over an expression that reads it), is
-// passed to a same-file path validator (analysis.PathValidators: a function
-// that checks a normalized value against a root with startswith / commonpath /
-// is_relative_to / relative_to), or is bound from one of those calls. Per-name:
+// anywhere in the function. Validated means: the name is read inside a
+// normalization (os.path.realpath(...) or <x>.resolve()) whose result the
+// function checks against a root with startswith / commonpath / is_relative_to /
+// relative_to (analysis.CheckedPathNames), is passed to a same-file path
+// validator (analysis.PathValidators: a function that does such a check), or is
+// bound from one of those. A realpath or .resolve() with no root check does not
+// validate: it canonicalizes, and `..` or an absolute path still escapes. Per-name:
 // a tool with two path params and one .resolve() still fires on the
 // unresolved one. Calls that only compute a path string (os.path.join,
 // os.path.realpath, os.path.expanduser, ... analysis.IsPurePathFunc) are not
@@ -621,10 +623,26 @@ func PredCallUsesUnnormalizedPathParam(expr CallUsesUnnormalizedPathParamExpr, t
 	src := pf.Source
 	validators := analysis.PathValidators(pf)
 	bindings := analysis.LocalBindings(root, src)
+	checked, _ := analysis.CheckedPathNames(root, src)
 	validating := func(b analysis.LocalBinding) bool {
-		return analysis.IsPathValidatingValue(b.Value, src, validators)
+		if analysis.IsPathValidatingValue(b.Value, src, validators) {
+			return true
+		}
+		// A normalization binds a validated path only when a root check reads
+		// what it bound.
+		if analysis.PathNormalizingCall(b.Value, src) != nil {
+			for _, n := range b.Targets {
+				if checked[n] {
+					return true
+				}
+			}
+		}
+		return false
 	}
 	safe := validatedPathNames(root, src, validators)
+	for n := range checked {
+		safe[n] = true
+	}
 	for _, b := range bindings {
 		if validating(b) {
 			for _, n := range b.Targets {
@@ -684,19 +702,13 @@ func PredCallUsesUnnormalizedPathParam(expr CallUsesUnnormalizedPathParamExpr, t
 	return found
 }
 
-// validatedPathNames returns the names fn reads inside a normalization
-// (the argument of realpath, the receiver of .resolve()) or in the arguments
-// of a call to a same-file path validator.
+// validatedPathNames returns the names fn reads in the arguments of a call to
+// a same-file path validator.
 func validatedPathNames(fn *sitter.Node, src []byte, validators map[string]bool) map[string]bool {
 	out := map[string]bool{}
 	astutil.Walk(fn, func(n *sitter.Node) bool {
 		if n.Type() != "call" {
 			return true
-		}
-		if subj := analysis.PathNormalizeSubject(n, src); subj != nil {
-			for _, name := range analysis.ValueRefs(subj, src) {
-				out[name] = true
-			}
 		}
 		if h := analysis.SameFileCallee(n, src); h != "" && validators[h] {
 			if args := n.ChildByFieldName("arguments"); args != nil {

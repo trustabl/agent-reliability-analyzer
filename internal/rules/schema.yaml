@@ -321,11 +321,12 @@ rules:
 #       Per-param path-flow check. Tracks WHICH params (and local names bound
 #       from them, `full = os.path.join(root, path)`) have been validated —
 #       fires only on names that flow into a matching call AND have NOT been
-#       validated in the same function. Validated: read inside
-#       os.path.realpath(...) or <x>.resolve(), passed to a same-file path
-#       validator (a function whose body checks a realpath or .resolve() value against a root with
-#       startswith / commonpath / is_relative_to / relative_to, or calls one),
-#       or bound from one of those calls. Calls that only compute a path
+#       validated in the same function. Validated: read inside an
+#       os.path.realpath(...) or <x>.resolve() whose value the function checks
+#       against a root with startswith / commonpath / is_relative_to /
+#       relative_to, passed to a same-file path validator (a function whose
+#       body does such a check, or calls one), or bound from one of those. A
+#       realpath or .resolve() with no root check does not validate. Calls that only compute a path
 #       string (os.path.join, os.path.realpath, os.path.expanduser, ...) are
 #       not sinks, and the `path` attribute in os.path.* is not the
 #       parameter. Cross-file validators are not followed. Per-param
@@ -393,7 +394,8 @@ rules:
 #       Enum, and context parameters, are not sources. A key used to look a value up
 #       (TABLE[key], table.get(key)) does not carry the parameter. No guard ends the
 #       flow; pair with has_body_text for an allow-list credit. Other languages
-#       return false. A binary below 64 skips the rule with META-005. MCP-008.
+#       return false. A binary below 64 skips the rule with META-005. MCP-008,
+#       CSDK-009, OAI-018, ADK-012, LC-005, PYD-005, CREW-005, AG2-011.
 #
 #   tool_flow_reaches_sink:
 #       Fires when the one-function taint pass (internal/analysis/taint*.go) found a

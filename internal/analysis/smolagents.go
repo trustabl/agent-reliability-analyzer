@@ -16,7 +16,8 @@ import (
 //
 //   - a function decorated with the `tool` the smolagents package exports
 //     (`from smolagents import tool [as x]`, or `@smolagents.tool` after
-//     `import smolagents [as alias]`). The binding must be the last one of that
+//     `import smolagents [as alias]`, or a bare `@tool` after
+//     `from smolagents import *` that no other from-import rebinds). The binding must be the last one of that
 //     name in the file, so a later `from claude_agent_sdk import tool` still
 //     wins (discovery.go resolves that case);
 //   - a class that subclasses the smolagents `Tool` (`class X(Tool)` with Tool
@@ -59,10 +60,45 @@ func smolagentsBinding(text string, modAliases map[string]string, lastFrom map[s
 		}
 		return ""
 	}
-	if b, ok := lastFrom[text]; ok && isSmolagentsModule(b.module) {
-		return b.name
+	if b, ok := lastFrom[text]; ok {
+		if isSmolagentsModule(b.module) {
+			return b.name
+		}
+		return ""
+	}
+	// `from smolagents import *` binds every exported name that no explicit
+	// from-import rebinds.
+	if modAliases[smolagentsStarKey] != "" {
+		return text
 	}
 	return ""
+}
+
+// smolagentsStarKey marks, in the module-alias map, a file that runs
+// `from smolagents import *`. It is not a Python identifier, so it cannot
+// collide with an alias.
+const smolagentsStarKey = "*"
+
+// smolagentsModuleAliases is pyImportAliases for smolagents plus the star-import
+// marker. A file that also imports the Claude Agent SDK gets no marker: its bare
+// `@tool` stays with the Claude discovery, so one function is not emitted twice.
+func smolagentsModuleAliases(pf ParsedFile) map[string]string {
+	out := pyImportAliases(pf, isSmolagentsModule)
+	if fileImportsClaudeSDK(pf) {
+		return out
+	}
+	astutil.Walk(pf.Tree.RootNode(), func(n *sitter.Node) bool {
+		if n.Type() != "import_from_statement" || !isSmolagentsModule(astutil.NodeText(n.ChildByFieldName("module_name"), pf.Source)) {
+			return true
+		}
+		for i := 0; i < int(n.NamedChildCount()); i++ {
+			if n.NamedChild(i).Type() == "wildcard_import" {
+				out[smolagentsStarKey] = "*"
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // DiscoverSmolagentsTools emits the smolagents tools of every file that imports
@@ -73,7 +109,7 @@ func DiscoverSmolagentsTools(files []ParsedFile) []models.ToolDef {
 		if pf.Tree == nil {
 			continue
 		}
-		modAliases := pyImportAliases(pf, isSmolagentsModule)
+		modAliases := smolagentsModuleAliases(pf)
 		if len(modAliases) == 0 {
 			continue
 		}
@@ -225,7 +261,7 @@ func DiscoverSmolagentsAgents(files []ParsedFile) []models.AgentDef {
 		if pf.Tree == nil {
 			continue
 		}
-		modAliases := pyImportAliases(pf, isSmolagentsModule)
+		modAliases := smolagentsModuleAliases(pf)
 		if len(modAliases) == 0 {
 			continue
 		}

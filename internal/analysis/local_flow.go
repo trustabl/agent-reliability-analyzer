@@ -320,7 +320,8 @@ func SameFileCallee(call *sitter.Node, src []byte) string {
 // PathValidators returns the names of the functions in the file that validate
 // a path: the body checks a normalized value (a realpath or .resolve() call, or
 // a name bound from one) against a root with startswith, is_relative_to,
-// relative_to or commonpath, or calls such a function of the same file. A
+// relative_to or commonpath (CheckedPathNames), or calls such a function of the
+// same file. A normalization with no root check does not count, and a
 // startswith on some other value (a file-name filter) does not count.
 // Cross-file helpers are not followed.
 func PathValidators(pf ParsedFile) map[string]bool {
@@ -343,56 +344,17 @@ func PathValidators(pf ParsedFile) map[string]bool {
 	calls := map[string][]string{}
 	for _, name := range names {
 		def := defs[name]
-		// Names bound from a normalization (real = os.path.realpath(...)).
-		normNames := map[string]bool{}
-		for _, b := range LocalBindings(def, pf.Source) {
-			if IsPathValidatingValue(b.Value, pf.Source, nil) {
-				for _, tgt := range b.Targets {
-					normNames[tgt] = true
-				}
-			}
+		if _, checks := CheckedPathNames(def, pf.Source); checks {
+			out[name] = true
 		}
-		// readsNormalized: n reads a normalized name or holds a normalization.
-		readsNormalized := func(n *sitter.Node) bool {
-			if n == nil {
-				return false
-			}
-			for _, r := range ValueRefs(n, pf.Source) {
-				if normNames[r] {
-					return true
-				}
-			}
-			has := false
-			astutil.Walk(n, func(c *sitter.Node) bool {
-				if c.Type() == "call" && PathNormalizeSubject(c, pf.Source) != nil {
-					has = true
-				}
-				return !has
-			})
-			return has
-		}
-		checks := false
 		astutil.Walk(def, func(n *sitter.Node) bool {
-			if n.Type() != "call" {
-				return true
-			}
-			if fn := n.ChildByFieldName("function"); fn != nil && !checks {
-				c := astutil.NodeText(fn, pf.Source)
-				switch {
-				case pathContainmentFuncs[c]:
-					checks = readsNormalized(n.ChildByFieldName("arguments"))
-				case fn.Type() == "attribute" && pathContainmentMethods[lastSegment(c)]:
-					checks = readsNormalized(fn.ChildByFieldName("object"))
+			if n.Type() == "call" {
+				if h := SameFileCallee(n, pf.Source); h != "" && h != name && defs[h] != nil {
+					calls[name] = append(calls[name], h)
 				}
-			}
-			if h := SameFileCallee(n, pf.Source); h != "" && h != name && defs[h] != nil {
-				calls[name] = append(calls[name], h)
 			}
 			return true
 		})
-		if checks {
-			out[name] = true
-		}
 	}
 	for changed := true; changed; {
 		changed = false
@@ -412,42 +374,130 @@ func PathValidators(pf ParsedFile) map[string]bool {
 	return out
 }
 
+// CheckedPathNames returns the names one function body validates in place: a
+// name bound from a normalization (realpath / .resolve(), possibly wrapped in
+// str(), os.fspath() or Path()) that a root-containment check reads
+// (startswith, is_relative_to, relative_to, commonpath), and every name read
+// inside the subject of a normalization that is checked, either through such a
+// bound name or inline (`os.path.realpath(p).startswith(root)`). checks reports
+// whether the body holds any such check. A normalization that no containment
+// check reads validates nothing: realpath and .resolve() only canonicalize, so a
+// `..` or an absolute path still escapes the root.
+func CheckedPathNames(def *sitter.Node, src []byte) (names map[string]bool, checks bool) {
+	names = map[string]bool{}
+	if def == nil {
+		return names, false
+	}
+	normSubject := map[string]*sitter.Node{}
+	for _, b := range LocalBindings(def, src) {
+		if call := PathNormalizingCall(b.Value, src); call != nil {
+			for _, tgt := range b.Targets {
+				normSubject[tgt] = PathNormalizeSubject(call, src)
+			}
+		}
+	}
+	addSubject := func(subj *sitter.Node) {
+		if subj == nil {
+			return
+		}
+		for _, r := range ValueRefs(subj, src) {
+			names[r] = true
+		}
+	}
+	// covers marks what a containment check over n validates.
+	covers := func(n *sitter.Node) {
+		if n == nil {
+			return
+		}
+		for _, r := range ValueRefs(n, src) {
+			if subj, ok := normSubject[r]; ok {
+				names[r] = true
+				addSubject(subj)
+				checks = true
+			}
+		}
+		astutil.Walk(n, func(c *sitter.Node) bool {
+			if c.Type() == "call" {
+				if subj := PathNormalizeSubject(c, src); subj != nil {
+					addSubject(subj)
+					checks = true
+				}
+			}
+			return true
+		})
+	}
+	astutil.Walk(def, func(n *sitter.Node) bool {
+		if n.Type() != "call" {
+			return true
+		}
+		fn := n.ChildByFieldName("function")
+		if fn == nil {
+			return true
+		}
+		c := astutil.NodeText(fn, src)
+		switch {
+		case pathContainmentFuncs[c]:
+			covers(n.ChildByFieldName("arguments"))
+		case fn.Type() == "attribute" && pathContainmentMethods[lastSegment(c)]:
+			covers(fn.ChildByFieldName("object"))
+		}
+		return true
+	})
+	return names, checks
+}
+
 // pathWrapperFuncs return their single argument as a path or string; a
 // normalization or validator call wrapped in one still yields a checked path.
 var pathWrapperFuncs = map[string]bool{"str": true, "os.fspath": true, "Path": true, "pathlib.Path": true}
 
-// IsPathValidatingValue reports whether an expression yields a normalized or
-// validated path: a realpath / .resolve() call, or a call to a same-file
-// validator (PathValidators), possibly awaited, parenthesized or wrapped in
-// str(), os.fspath() or Path().
-func IsPathValidatingValue(v *sitter.Node, src []byte, validators map[string]bool) bool {
+// unwrapPathCall strips await, parentheses and single-argument str() /
+// os.fspath() / Path() wrappers from v and returns the call underneath, or nil.
+func unwrapPathCall(v *sitter.Node, src []byte) *sitter.Node {
 	for v != nil {
 		switch v.Type() {
 		case "await", "parenthesized_expression":
 			if v.NamedChildCount() == 0 {
-				return false
+				return nil
 			}
 			v = v.NamedChild(int(v.NamedChildCount()) - 1)
 			continue
 		case "call":
-			if PathNormalizeSubject(v, src) != nil {
-				return true
-			}
-			if h := SameFileCallee(v, src); h != "" && validators[h] {
-				return true
-			}
 			fn := v.ChildByFieldName("function")
 			if fn == nil || !pathWrapperFuncs[strings.TrimSpace(astutil.NodeText(fn, src))] {
-				return false
+				return v
 			}
 			pos, _ := pyCallArgs(v, src)
 			if len(pos) != 1 {
-				return false
+				return v
 			}
 			v = pos[0]
 			continue
 		}
+		return nil
+	}
+	return nil
+}
+
+// PathNormalizingCall returns the realpath / .resolve() call an expression
+// yields (possibly awaited, parenthesized or wrapped in str(), os.fspath() or
+// Path()), or nil.
+func PathNormalizingCall(v *sitter.Node, src []byte) *sitter.Node {
+	if call := unwrapPathCall(v, src); call != nil && PathNormalizeSubject(call, src) != nil {
+		return call
+	}
+	return nil
+}
+
+// IsPathValidatingValue reports whether an expression yields a validated path:
+// a call to a same-file validator (PathValidators), possibly awaited,
+// parenthesized or wrapped in str(), os.fspath() or Path(). A bare realpath or
+// .resolve() is not validating; CheckedPathNames credits one only when a root
+// check reads it.
+func IsPathValidatingValue(v *sitter.Node, src []byte, validators map[string]bool) bool {
+	call := unwrapPathCall(v, src)
+	if call == nil {
 		return false
 	}
-	return false
+	h := SameFileCallee(call, src)
+	return h != "" && validators[h]
 }
