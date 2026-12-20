@@ -779,6 +779,111 @@ func TestScan_StrandsDemoDiscovered(t *testing.T) {
 	}
 }
 
+// The Gradio demo launches a Blocks app with mcp_server=True. Its two listed
+// endpoints are MCP tools, so the mcp pack judges them: MCP-001 (no docstring)
+// and MCP-010 (subprocess) fire on run_report. The endpoint hidden with
+// show_api=False is not a tool, and MCP-023 stays silent on the print in
+// word_count because Gradio serves MCP over HTTP.
+func TestScan_GradioMCPDemoDiscovered(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	target := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "corpus", "gradio-mcp-demo")
+	res, err := scanner.Run(scanner.Config{Target: target, RulesFS: rulesFixture(t)})
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	var sawMCP bool
+	for _, s := range res.SDKs {
+		if s == models.SDKMCP {
+			sawMCP = true
+		}
+	}
+	if !sawMCP {
+		t.Errorf("expected mcp in ScanResult.SDKs, got %+v", res.SDKs)
+	}
+	mcpTools := map[string]bool{}
+	for _, td := range res.Tools {
+		if td.Kind == models.KindMCPTool {
+			mcpTools[td.Name] = true
+		}
+	}
+	if len(mcpTools) != 2 || !mcpTools["word_count"] || !mcpTools["run_report"] {
+		t.Errorf("MCP tools = %v, want word_count and run_report", mcpTools)
+	}
+	fired := map[string][]string{}
+	for _, f := range res.Findings {
+		fired[f.RuleID] = append(fired[f.RuleID], f.ToolName)
+	}
+	for _, want := range []string{"MCP-001", "MCP-010"} {
+		if !contains(fired[want], "run_report") {
+			t.Errorf("expected %s on run_report; fired: %v", want, fired[want])
+		}
+	}
+	if len(fired["MCP-023"]) != 0 {
+		t.Errorf("MCP-023 fired on a Gradio tool: %v", fired["MCP-023"])
+	}
+}
+
+// The smolagents demo has a CodeAgent wired to a @tool function and a Tool
+// subclass. smolagents ships no rule pack, so the scan reports META-001 for it,
+// lists smolagents (not the Claude Agent SDK) among the SDKs, and fires no
+// Claude rule.
+func TestScan_SmolagentsDemoDiscovered(t *testing.T) {
+	_, thisFile, _, _ := runtime.Caller(0)
+	target := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "corpus", "smolagents-demo")
+	res, err := scanner.Run(scanner.Config{Target: target, RulesFS: rulesFixture(t)})
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	var sawSmol bool
+	for _, s := range res.SDKs {
+		switch s {
+		case models.SDKSmolagents:
+			sawSmol = true
+		case models.SDKClaudeAgentSDK:
+			t.Errorf("smolagents demo reported as claude_agent_sdk: %+v", res.SDKs)
+		}
+	}
+	if !sawSmol {
+		t.Errorf("expected smolagents in ScanResult.SDKs, got %+v", res.SDKs)
+	}
+	tools := map[string]bool{}
+	for _, td := range res.Tools {
+		if td.Kind == models.KindSmolagentsTool {
+			tools[td.Name] = true
+		}
+	}
+	if len(tools) != 2 || !tools["get_forecast"] || !tools["write_note"] {
+		t.Errorf("smolagents tools = %v, want get_forecast and write_note", tools)
+	}
+	var agent *models.AgentDef
+	for i := range res.Agents {
+		if res.Agents[i].SDK == models.SDKSmolagents {
+			agent = &res.Agents[i]
+		}
+	}
+	if agent == nil || agent.Class != "CodeAgent" {
+		t.Fatalf("no smolagents CodeAgent in %+v", res.Agents)
+	}
+	if len(agent.ToolRefs) != 2 {
+		t.Errorf("CodeAgent tool refs = %+v, want 2", agent.ToolRefs)
+	}
+	var meta001 bool
+	for _, f := range res.Findings {
+		if strings.HasPrefix(f.RuleID, "CSDK-") {
+			t.Errorf("Claude rule %s fired on smolagents code", f.RuleID)
+		}
+		if f.RuleID == "META-001" && strings.Contains(f.Explanation, `"smolagents"`) {
+			meta001 = true
+		}
+		if f.RuleID == "META-002" && strings.Contains(f.Explanation, "smolagents") {
+			t.Errorf("smolagents reported as unused: %s", f.Explanation)
+		}
+	}
+	if !meta001 {
+		t.Errorf("expected META-001 naming smolagents")
+	}
+}
+
 func TestScan_SkillMissingDescription(t *testing.T) {
 	_, thisFile, _, _ := runtime.Caller(0)
 	target := filepath.Join(filepath.Dir(thisFile), "..", "..", "testdata", "corpus", "skill-missing-description")

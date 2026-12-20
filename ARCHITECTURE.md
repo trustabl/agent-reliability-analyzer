@@ -1558,6 +1558,33 @@ For each language recon cleared, do the AST work and produce a `RepoInventory`:
   `MCPServerDef` (transport from the transport factory or `url=`). Strands has no
   rule pack, so `SDKStrands` is not in `shippedPolicySDKs` and a Strands repo
   gets META-001. `strands-agents` is a dep needle for META-002.
+- **DiscoverSmolagentsTools / DiscoverSmolagentsAgents** (`smolagents.go`) —
+  Python Hugging Face smolagents. Import-bound: a `@tool` whose last binding in
+  the file is the `tool` smolagents exports (or `@smolagents.tool` /
+  `@<alias>.tool`), and a `class X(Tool)` whose `Tool` is bound to smolagents,
+  become `KindSmolagentsTool`. A class tool points at its `forward` method;
+  `Name` is the string-literal `name` attribute (else the class name), `VarName`
+  the class name, `Description` the `description` attribute. Agents are
+  `CodeAgent(...)` / `ToolCallingAgent(...)` bound to smolagents, SDK
+  `SDKSmolagents`, Class the constructor name, all kwargs captured. In
+  `ResolveEdges` a smolagents agent's `tools=[...]` skips hosted-tool
+  classification (smolagents' `WebSearchTool` is not OpenAI's) and resolves
+  `MyTool()` to the class tool by name. No pack ships, so `SDKSmolagents` is not
+  in `shippedPolicySDKs` and a smolagents repo gets META-001. `smolagents` is a
+  dep needle for META-002. discovery.go still maps a smolagents-bound `@tool` to
+  `KindUnknown`, so the decorator pass does not emit it as a Claude tool.
+- **DiscoverGradioMCPTools** (`gradio_mcp.go`) — Python Gradio apps that serve
+  an MCP server. In a file that imports gradio and holds a `.launch(...)` call
+  with a literal `mcp_server=True`, the endpoint functions (the `fn` of
+  `gr.Interface` / `gr.ChatInterface` / `gr.api`, of an event listener such as
+  `btn.click(fn, ...)`, of `gr.on(triggers, fn)`, and a function decorated with
+  `@<component>.<event>(...)` / `@gr.on(...)`) become `KindMCPTool` ToolDefs, so
+  deriveSDKsDetected stamps `SDKMCP` and the mcp pack's Python tool rules judge
+  them. Only a bare name naming a same-file module-level function (inside a
+  `with gr.Blocks()` block too) resolves; endpoints with `api_name=False`,
+  `show_api=False` or `api_visibility="private"` / `"undocumented"` are skipped.
+  Each tool carries `Config["mcp_server"] = "True"`; MCP-023 reads that key to
+  stay silent, since Gradio serves MCP over HTTP.
 - **DiscoverTSVercelTools / DiscoverTSVercelAgents** (`ts_vercel_tools.go`,
   `ts_vercel_agents.go`, `ts_vercel_hosted_tools.go`) — TS Vercel AI SDK,
   import-gated to the bare `ai` core module (the disambiguator from the
@@ -1716,7 +1743,7 @@ than just text matching.
    | Decorator callee                  | ToolKind              | Notes                       |
    | --------------------------------- | --------------------- | --------------------------- |
    | `function_tool` (any args)        | `KindOpenAITool`      | OpenAI Agents SDK           |
-   | bare `tool` / `claude_tool` bound by import | resolved SDK | The unqualified `@tool` is shared by the Claude SDK, LangChain, and CrewAI; `collectToolImports` resolves it to `KindClaudeSDKTool` / `KindLangChainTool` / `KindCrewAITool` / `KindStrandsTool` by the **import binding** of the `tool` symbol (last-binding-wins), with a file-level import-presence fallback for a star-import / locally defined `tool` |
+   | bare `tool` / `claude_tool` bound by import | resolved SDK | The unqualified `@tool` is shared by the Claude SDK, LangChain, and CrewAI; `collectToolImports` resolves it to `KindClaudeSDKTool` / `KindLangChainTool` / `KindCrewAITool` / `KindStrandsTool` by the **import binding** of the `tool` symbol (last-binding-wins), with a file-level import-presence fallback for a star-import / locally defined `tool`. A `tool` bound from smolagents resolves to `KindUnknown` here (not emitted); `DiscoverSmolagentsTools` emits it as `KindSmolagentsTool` |
    | `<agentvar>.tool`, `<agentvar>.tool_plain` (attribute) | `KindPydanticAITool` | Pydantic AI context tools — routed ONLY when the file imports `pydantic_ai` AND does NOT import the Claude SDK (the `&& !claudeImport` guard is load-bearing: the Claude SDK also exposes `@agent.tool`, so a Claude-only file and a both-importing file fall through to the `agent.tool` → Claude case below) |
    | `agent.tool`, or a callee containing `claude_agent_sdk` | `KindClaudeSDKTool` | Claude Agent SDK (pre-1.0 — names still in flux); wins the `@agent.tool` collision with Pydantic |
    | `server.tool`, `mcp.tool`, `*.register_tool` | `KindMCPTool`  | MCP server registrations    |

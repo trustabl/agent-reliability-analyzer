@@ -214,6 +214,10 @@ func FunctionDocstring(fn *sitter.Node, src []byte) string {
 	return stripPythonStringLiteral(NodeText(str, src))
 }
 
+// StripPythonStringLiteral is the exported form of stripPythonStringLiteral,
+// for discovery passes that read a string-literal class attribute.
+func StripPythonStringLiteral(s string) string { return stripPythonStringLiteral(s) }
+
 // stripPythonStringLiteral removes the prefix and quote markers from a Python
 // string literal, returning the content (trimmed). Handles single, double,
 // triple-single, triple-double quotes and the standard prefixes.
