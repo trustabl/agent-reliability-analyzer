@@ -227,11 +227,18 @@ func Run(cfg Config) (models.ScanResult, error) {
 	agents = append(agents, analysis.DiscoverAutoGenAgents(parsed)...)
 	agents = append(agents, analysis.DiscoverPydanticAIAgents(parsed)...)
 	agents = append(agents, analysis.DiscoverStrandsAgents(parsed)...)
+	// smolagents CodeAgent / ToolCallingAgent and its @tool / Tool-subclass
+	// tools (SDK smolagents; no pack ships, so META-001 reports it).
+	agents = append(agents, analysis.DiscoverSmolagentsAgents(parsed)...)
+	tools = append(tools, analysis.DiscoverSmolagentsTools(parsed)...)
 	tools = append(tools, analysis.DiscoverADKTools(parsed)...)
 	tools = append(tools, analysis.DiscoverLangChainTools(parsed)...)
 	tools = append(tools, analysis.DiscoverLangGraphNodes(parsed)...)
 	tools = append(tools, analysis.DiscoverAutoGenTools(parsed)...)
 	tools = append(tools, analysis.DiscoverPydanticAITools(parsed)...)
+	// Functions a Gradio app launched with mcp_server=True exposes as MCP tools.
+	// Emits KindMCPTool, so the mcp pack's Python tool rules judge them.
+	tools = append(tools, analysis.DiscoverGradioMCPTools(parsed)...)
 	// A pre-tool hook elsewhere in the repo (CrewAI before_tool_call, Pydantic
 	// AI before_tool_execute) may check a tool's claim, so credit it before
 	// any rule reads claim_use.
@@ -751,6 +758,8 @@ func deriveSDKsDetected(tools []models.ToolDef, agents []models.AgentDef, subage
 			seen[models.SDKPydanticAI] = true
 		case models.KindStrandsTool:
 			seen[models.SDKStrands] = true
+		case models.KindSmolagentsTool:
+			seen[models.SDKSmolagents] = true
 		case models.KindVercelAITool:
 			seen[models.SDKVercelAI] = true
 		case models.KindAutoGenTool:

@@ -192,6 +192,10 @@ func ResolveEdges(inv *models.RepoInventory, parsed []ParsedFile) {
 						h, isHT = classifyCrewAIHostedToolCall(item, a.FilePath)
 					case models.SDKPydanticAI:
 						h, isHT = classifyPydanticAIHostedToolCall(item, a.FilePath)
+					case models.SDKSmolagents:
+						// smolagents' own tool classes (WebSearchTool,
+						// PythonInterpreterTool, ...) share names with OpenAI
+						// hosted tools; none is classified as hosted.
 					default:
 						h, isHT = classifyHostedToolCall(item, a.FilePath)
 					}
@@ -210,6 +214,13 @@ func ResolveEdges(inv *models.RepoInventory, parsed []ParsedFile) {
 					if a.SDK == models.SDKGoogleADK {
 						if inner, ok := adkFunctionToolArg(item.Text); ok {
 							lookupName = inner
+						}
+					}
+					// smolagents takes a Tool subclass as an instance: MyTool()
+					// resolves to the class tool, indexed by its class name.
+					if a.SDK == models.SDKSmolagents {
+						if name := smolagentsToolRefName(item); name != "" {
+							lookupName = name
 						}
 					}
 					ref := models.ToolRef{Name: lookupName}

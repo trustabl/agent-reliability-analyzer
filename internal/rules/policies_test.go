@@ -2842,6 +2842,15 @@ def lookup_order(order_id: str) -> str:
     logger.info("looking up %s", order_id)
     return order_id
 `, wantFires: false},
+	// A Gradio app launched with mcp_server=True serves MCP over HTTP; discovery
+	// records the kwarg on the tool, and stdout is not the protocol channel.
+	{name: "MCP-023 silent on a Gradio MCP tool", ruleID: "MCP-023", kind: models.KindMCPTool,
+		toolConfig: map[string]string{"mcp_server": "True"}, src: `
+def lookup_order(order_id: str) -> str:
+    """Look up an order."""
+    print("looking up " + order_id)
+    return order_id
+`, wantFires: false},
 	{name: "MCP-023 silent on pprint (bare-callee guard)", ruleID: "MCP-023", kind: models.KindMCPTool, src: `
 from pprint import pprint
 def lookup_order(order_id: str) -> str:

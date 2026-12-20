@@ -2013,6 +2013,7 @@ var toolSpanKinds = map[models.ToolKind]bool{
 	models.KindVercelAITool:    true,
 	models.KindAutoGenTool:     true,
 	models.KindStrandsTool:     true,
+	models.KindSmolagentsTool:  true,
 }
 
 // PredRepoOtelLabelsImplemented reports whether the labels a started run

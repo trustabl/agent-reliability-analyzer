@@ -18,7 +18,12 @@ rules:
       - mcp_tool
     scope: tool
     match:
-      has_print_call: true
+      all:
+        - has_print_call: true
+        # A Gradio app launched with mcp_server=True serves its tools over HTTP;
+        # discovery records that kwarg on the tool.
+        - not:
+            tool_decorator_kwarg_present: [mcp_server]
     explanation: >
       The tool handler calls print(), which writes to the process's stdout. On
       an MCP server using the stdio transport — the default for FastMCP and the
@@ -31,7 +36,9 @@ rules:
       tool call that returns nothing or a server that disconnects mid-session,
       while the print that broke it reads like harmless debugging. A server run
       over HTTP or SSE instead escapes the corruption, but the diagnostic is
-      still lost — the model never sees stdout, only the return value.
+      still lost — the model never sees stdout, only the return value. A
+      function a Gradio app exposes with launch(mcp_server=True) is not judged:
+      Gradio serves MCP over HTTP only.
     fix: >
       Remove the print(). Diagnostics from an MCP server belong on stderr, which
       the transport leaves alone and clients typically capture as server logs —
