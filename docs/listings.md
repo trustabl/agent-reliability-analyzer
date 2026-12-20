@@ -22,6 +22,17 @@ lists are added here once they merge.
 | Gemini CLI extensions | [agent-reliability-analyzer](https://geminicli.com/extensions/?name=trustablagent-reliability-analyzer) | **Listed** |
 | Claude Directory | [Claude plugin](claude-plugin.md) | In review |
 
+## Skill directories
+
+Agent skill listings, checked live on 21 December 2026.
+
+| Where | Entry | Status |
+|---|---|---|
+| skills.sh | [trustabl/claude-plugin](https://skills.sh/trustabl/claude-plugin) | **Listed** |
+| agentskill.sh | [trustabl-scan](https://agentskill.sh/@trustabl/trustabl-scan) · [trustabl-enrich](https://agentskill.sh/@trustabl/trustabl-enrich) | **Listed** |
+| ClawHub | [trustabl-scan](https://clawhub.ai/trustabl/trustabl-scan) · [trustabl-enrich](https://clawhub.ai/trustabl/trustabl-enrich) | **Listed** |
+| LobeHub Skills | [trustabl-scan](https://lobehub.com/skills/trustabl-claude-plugin-trustabl-scan) · [trustabl-enrich](https://lobehub.com/skills/trustabl-claude-plugin-trustabl-enrich) | **Listed** |
+
 ## MCP registries and indexers
 
 The MCP server is `io.github.trustabl/agent-reliability-analyzer`.
