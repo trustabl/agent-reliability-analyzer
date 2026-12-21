@@ -22,22 +22,22 @@ curated lists are in [`listings.md`](listings.md).
 
 | Directory | Status | Since |
 |---|---|---|
-| [MCP Registry](https://registry.modelcontextprotocol.io/?q=trustabl) | **Listed** | 24 Sep 2026 |
-| [Claude Directory](claude-plugin.md) | In review | — |
-| [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trustabl.trustabl) | **Listed** | 11 Sep 2026 |
-| [Cursor Directory](https://grok-build.directory/plugins/trustabl) (now Grok Build Directory) | **Listed** | 11 Aug 2026 |
-| [GitHub Marketplace](https://github.com/marketplace/actions/trustabl-fix-agent-reliability-issues) | **Listed** | — |
-| [GitLab CI/CD Catalog](https://gitlab.com/explore/catalog/trustabl-ai/components) | **Listed** | — |
-| [Bitbucket Pipes](https://bitbucket.org/hoolisoftware/trustabl-pipe) | **Listed** | 18 Aug 2026 |
-| [in-toto friends](https://github.com/in-toto/friends/pull/122) | **Listed** | 9 Oct 2026 |
-| [Google ADK](https://github.com/google/adk-docs/pull/2290) | Submitted | 1 Oct 2026 |
-| [Vercel AI SDK](https://github.com/vercel/ai/pull/22206) | Submitted | 7 Oct 2026 |
-| [NVIDIA NemoClaw](https://github.com/NVIDIA/nemoclaw-community/issues/196) | Proposed | 5 Oct 2026 |
-| [HOL Registry](https://hol.org/registry/plugins/trustabl%2Fagent-reliability-analyzer) | **Listed** | Dec 2026 |
-| OWASP GenAI Security Solutions Landscape | Submitted | 1 Dec 2026 |
-| [npm](https://www.npmjs.com/package/@trustabl/ai-sdk) | **Listed** | 2 Oct 2026 |
-| [PyPI](https://pypi.org/project/pydantic-ai-trustabl/) | **Listed** | 6 Oct 2026 |
-| [Pydantic AI](https://github.com/pydantic/pydantic-ai/issues/9944) | Not listed, maintainers declined for now | 1 Dec 2026 |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/modelcontextprotocol-white.svg"><img src="assets/partners/modelcontextprotocol.svg" height="16" alt=""></picture> [MCP Registry](https://registry.modelcontextprotocol.io/?q=trustabl) | **Listed** | 24 Sep 2026 |
+| <img src="assets/partners/claude.svg" height="16" alt=""> [Claude Directory](claude-plugin.md) | In review | — |
+| <img src="assets/partners/visualstudiocode.svg" height="16" alt=""> [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=trustabl.trustabl) | **Listed** | 11 Sep 2026 |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/cursor-white.svg"><img src="assets/partners/cursor.svg" height="16" alt=""></picture> [Cursor Directory](https://grok-build.directory/plugins/trustabl) (now Grok Build Directory) | **Listed** | 11 Aug 2026 |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/github-white.svg"><img src="assets/partners/github.svg" height="16" alt=""></picture> [GitHub Marketplace](https://github.com/marketplace/actions/trustabl-fix-agent-reliability-issues) | **Listed** | — |
+| <img src="assets/partners/gitlab.svg" height="16" alt=""> [GitLab CI/CD Catalog](https://gitlab.com/explore/catalog/trustabl-ai/components) | **Listed** | — |
+| <img src="assets/partners/bitbucket.svg" height="16" alt=""> [Bitbucket Pipes](https://bitbucket.org/hoolisoftware/trustabl-pipe) | **Listed** | 18 Aug 2026 |
+| <img src="assets/partners/intoto.png" height="16" alt=""> [in-toto friends](https://github.com/in-toto/friends/pull/122) | **Listed** | 9 Oct 2026 |
+| <img src="assets/partners/google.svg" height="16" alt=""> [Google ADK](https://github.com/google/adk-docs/pull/2290) | Submitted | 1 Oct 2026 |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/vercel-white.svg"><img src="assets/partners/vercel.svg" height="16" alt=""></picture> [Vercel AI SDK](https://github.com/vercel/ai/pull/22206) | Submitted | 7 Oct 2026 |
+| <img src="assets/partners/nvidia.svg" height="16" alt=""> [NVIDIA NemoClaw](https://github.com/NVIDIA/nemoclaw-community/issues/196) | Proposed | 5 Oct 2026 |
+| <img src="assets/partners/hol.png" height="16" alt=""> [HOL Registry](https://hol.org/registry/plugins/trustabl%2Fagent-reliability-analyzer) | **Listed** | Dec 2026 |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/owasp-white.svg"><img src="assets/partners/owasp.svg" height="16" alt=""></picture> OWASP GenAI Security Solutions Landscape | Submitted | 1 Dec 2026 |
+| <img src="assets/partners/npm.svg" height="16" alt=""> [npm](https://www.npmjs.com/package/@trustabl/ai-sdk) | **Listed** | 2 Oct 2026 |
+| <img src="assets/partners/pypi.svg" height="16" alt=""> [PyPI](https://pypi.org/project/pydantic-ai-trustabl/) | **Listed** | 6 Oct 2026 |
+| <img src="assets/partners/pydantic.svg" height="16" alt=""> [Pydantic AI](https://github.com/pydantic/pydantic-ai/issues/9944) | Not listed, maintainers declined for now | 1 Dec 2026 |
 
 ---
 
@@ -49,11 +49,11 @@ order we are working them.
 
 | # | Ecosystem | What Trustabl checks | Listing |
 |---|---|---|---|
-| 1 | **Claude Agent SDK** | Agents, tools, skills and hooks — unsafe tool grants, missing turn limits, prompt-injectable shell tools | **Listed** |
-| 2 | **Google ADK** | Agents, tools, skills, plugins and callbacks | [Submitted](https://github.com/google/adk-docs/pull/2290) |
-| 3 | **Vercel AI SDK** | Untyped tools, missing step bounds, provider shell and file tools, fetch calls with no timeout | [Submitted](https://github.com/vercel/ai/pull/22206) |
-| 4 | **OpenAI Agents SDK** | Agents, tools, handoffs and guardrails | Closed — see below |
-| 5 | **Pydantic AI** | Typed tools, structured outputs, usage limits, idempotent mutations | Package published, not listed |
+| 1 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/anthropic-white.svg"><img src="assets/partners/anthropic.svg" height="16" alt=""></picture> **Claude Agent SDK** | Agents, tools, skills and hooks — unsafe tool grants, missing turn limits, prompt-injectable shell tools | **Listed** |
+| 2 | <img src="assets/partners/google.svg" height="16" alt=""> **Google ADK** | Agents, tools, skills, plugins and callbacks | [Submitted](https://github.com/google/adk-docs/pull/2290) |
+| 3 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/vercel-white.svg"><img src="assets/partners/vercel.svg" height="16" alt=""></picture> **Vercel AI SDK** | Untyped tools, missing step bounds, provider shell and file tools, fetch calls with no timeout | [Submitted](https://github.com/vercel/ai/pull/22206) |
+| 4 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/openai-white.svg"><img src="assets/partners/openai.svg" height="16" alt=""></picture> **OpenAI Agents SDK** | Agents, tools, handoffs and guardrails | Closed — see below |
+| 5 | <img src="assets/partners/pydantic.svg" height="16" alt=""> **Pydantic AI** | Typed tools, structured outputs, usage limits, idempotent mutations | Package published, not listed |
 
 **Vercel AI SDK** is submitted. Its registry
 ([`content/tools-registry/registry.ts`](https://github.com/vercel/ai/blob/main/content/tools-registry/registry.ts))
@@ -201,9 +201,9 @@ integrations directory, so there is nowhere to list:
 
 | Ecosystem | What Trustabl checks |
 |---|---|
-| **LangChain / LangGraph** | Tool contracts, unbounded graphs, missing checkpointers, human-in-the-loop gaps |
-| **CrewAI** | Unsafe tools, unbounded delegation, missing iteration caps, weak tool contracts |
-| **AutoGen / AG2** | Host-side code execution, missing human review, unbounded rounds, untyped tools |
+| <img src="assets/partners/langchain.svg" height="16" alt=""> **LangChain / LangGraph** | Tool contracts, unbounded graphs, missing checkpointers, human-in-the-loop gaps |
+| <img src="assets/partners/crewai.svg" height="16" alt=""> **CrewAI** | Unsafe tools, unbounded delegation, missing iteration caps, weak tool contracts |
+| <img src="assets/partners/ag2.png" height="16" alt=""> **AutoGen / AG2** | Host-side code execution, missing human review, unbounded rounds, untyped tools |
 
 Rules are versioned separately from the engine and fetched at scan time, so a
 scan picks up new detections for these frameworks without upgrading the binary.
@@ -235,8 +235,8 @@ Registry listing: **[io.github.trustabl/agent-reliability-analyzer](https://regi
 
 | Ecosystem | Relationship | Listing |
 |---|---|---|
-| **in-toto** | Trustabl emits a signed scan attestation; in-toto makes it verifiable across the supply chain, so a verifier can prove an agent was checked against a known ruleset before it shipped | [Listed](https://github.com/in-toto/friends/pull/122) |
-| **NVIDIA OpenShell** | Trustabl derives least-privilege policy from agent code, identity and required endpoints; OpenShell enforces it at runtime | [Proposed](https://github.com/NVIDIA/nemoclaw-community/issues/196) |
+| <img src="assets/partners/intoto.png" height="16" alt=""> **in-toto** | Trustabl emits a signed scan attestation; in-toto makes it verifiable across the supply chain, so a verifier can prove an agent was checked against a known ruleset before it shipped | [Listed](https://github.com/in-toto/friends/pull/122) |
+| <img src="assets/partners/nvidia.svg" height="16" alt=""> **NVIDIA OpenShell** | Trustabl derives least-privilege policy from agent code, identity and required endpoints; OpenShell enforces it at runtime | [Proposed](https://github.com/NVIDIA/nemoclaw-community/issues/196) |
 
 See [`attestation.md`](attestation.md) for the attestation format.
 
@@ -249,12 +249,12 @@ own marketplaces rather than here:
 
 | Surface | Repository |
 |---|---|
-| GitHub Actions | [trustabl/trustabl-action](https://github.com/trustabl/trustabl-action) |
-| GitLab CI/CD | [trustabl-ai/components](https://gitlab.com/trustabl-ai/components) |
-| Bitbucket Pipelines | [hoolisoftware/trustabl-pipe](https://bitbucket.org/hoolisoftware/trustabl-pipe) |
-| VS Code | [trustabl/trustabl-vscode](https://github.com/trustabl/trustabl-vscode) |
-| Cursor | [trustabl/trustabl-cursor](https://github.com/trustabl/trustabl-cursor) |
-| AWS | [trustabl/trustabl-aws](https://github.com/trustabl/trustabl-aws) |
+| <img src="assets/partners/githubactions.svg" height="16" alt=""> GitHub Actions | [trustabl/trustabl-action](https://github.com/trustabl/trustabl-action) |
+| <img src="assets/partners/gitlab.svg" height="16" alt=""> GitLab CI/CD | [trustabl-ai/components](https://gitlab.com/trustabl-ai/components) |
+| <img src="assets/partners/bitbucket.svg" height="16" alt=""> Bitbucket Pipelines | [hoolisoftware/trustabl-pipe](https://bitbucket.org/hoolisoftware/trustabl-pipe) |
+| <img src="assets/partners/visualstudiocode.svg" height="16" alt=""> VS Code | [trustabl/trustabl-vscode](https://github.com/trustabl/trustabl-vscode) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/cursor-white.svg"><img src="assets/partners/cursor.svg" height="16" alt=""></picture> Cursor | [trustabl/trustabl-cursor](https://github.com/trustabl/trustabl-cursor) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/amazonaws-white.svg"><img src="assets/partners/amazonaws.svg" height="16" alt=""></picture> AWS | [trustabl/trustabl-aws](https://github.com/trustabl/trustabl-aws) |
 
 ---
 
