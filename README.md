@@ -15,6 +15,7 @@
   <a href="COVERAGE.md"><img src="https://img.shields.io/badge/scopes-6-blue" alt="6 detection scopes"></a>
   <a href="COVERAGE.md"><img src="https://img.shields.io/badge/surfaces-tools%20%C2%B7%20agents%20%C2%B7%20subagents%20%C2%B7%20skills%20%C2%B7%20plugins-blue" alt="Analyzed surfaces"></a>
   <a href="README.md#output-modes"><img src="https://img.shields.io/badge/output-human%20%7C%20JSON%20%7C%20SARIF-blue" alt="Output formats"></a>
+  <a href="https://nipunaranasinghe.github.io/awesome-ai-agents/#security-governance?q=Agent%20Reliability%20Analyzer"><img src="https://img.shields.io/badge/Featured_in-Awesome_AI_Agents-2ea44f" alt="Featured in Awesome AI Agents" /></a>
 </p>
 
 # Agent Reliability Analyzer — find and fix AI agent reliability gaps
