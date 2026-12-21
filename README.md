@@ -48,7 +48,8 @@ Found this useful? A ⭐ helps it get discovered.
       <sub>Scan from any<br>MCP-aware client</sub>
     </td>
     <td align="center" width="200">
-      <a href="docs/claude-plugin.md"><b>Claude Directory</b></a><br>
+      <a href="docs/claude-plugin.md"><b>Claude Directory</b></a> &middot;
+      <a href="https://claude.ai/customize/plugins/id/39785c27-70e3-4408-8d78-6ac74914ab6a%40anthropic-plugin-directory"><b>code execution</b></a><br>
       <sub>Skills, agent and<br>scanner inside Claude</sub>
     </td>
     <td align="center" width="200">
