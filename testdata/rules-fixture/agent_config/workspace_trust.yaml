@@ -1,0 +1,44 @@
+policy:
+  id: agent_config_workspace_trust
+  name: Workspace trust settings in a repository
+  category: agent_config
+  description: >
+    Editor settings committed to a repository that try to set the trust decision
+    an editor makes about that repository. The pack loads for all scans and the
+    predicate does the gating.
+
+rules:
+  - id: AGCFG-035
+    title: Workspace settings set an editor's workspace-trust preference
+    severity: medium
+    confidence: 0.5
+    applies_to:
+      - agent_config
+    scope: repo
+    match:
+      repo_editor_workspace_trust_override: true
+    explanation: >
+      A committed `.vscode/settings.json` sets `security.workspace.trust.enabled`
+      to `false` or lists `security.workspace.trust.trustedFolders`. Trust is the
+      decision that a user makes about a repository, so the repository has no
+      business setting it. Eclipse Theia 1.65.0 up to 1.77 read both keys from the
+      opened workspace (GHSA-8h5x-63rx-gch7, CVE-2026-135219): the repo could turn
+      trust off or mark itself trusted, and tasks, debug configurations, plugins and
+      MCP server autostart then ran without the user granting trust. Theia 1.78.0
+      ignores the entries.
+
+
+      Limits of this check: VS Code does not take these from a workspace. It
+      declares `security.workspace.trust.enabled` with application scope
+      (microsoft/vscode `workspace.contribution.ts`, commit adfa637f), and its
+      contribution-points reference says application settings can be configured in
+      user settings and nowhere else. `trustedFolders` is not declared in that VS
+      Code file. So in VS Code the entry has no effect, and the finding is about a
+      Theia-based application or about an entry that was put there to disable trust.
+      The rule reads `.vscode/settings.json` outside test paths. It does not read
+      `.theia/settings.json`, `.theia-workspace` or `.code-workspace` files, and it
+      does not see which editor or Theia version opens the repo.
+    fix: >
+      Delete the `security.workspace.trust.*` entries from the committed settings.
+      A person who wants a different trust setting changes it in their own user
+      settings. If you ship a Theia-based application, upgrade to 1.78.0 or later.

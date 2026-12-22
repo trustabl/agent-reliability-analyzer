@@ -306,3 +306,43 @@ rules:
       agent-agnostic so it can be reused across agents and reviewed on its own
       tool grants rather than inheriting assumptions from one agent's
       configuration.
+
+  - id: CSKILL-097
+    title: Skill builds a load-time shell command from its arguments
+    severity: high
+    confidence: 0.6
+    applies_to:
+      - claude_skill
+    scope: skill
+    match:
+      skill_dynamic_exec_uses_arguments: true
+    explanation: >
+      A dynamic-context command in this skill (the inline !`cmd` form or a ```!
+      block) holds `$ARGUMENTS`, `$ARGUMENTS[n]` or `$0` to `$9`. Claude Code
+      substitutes the argument text into the command and then runs it while it
+      renders the skill, before the model reads it. The skills page describes a
+      text substitution and no quoting step, so an argument that holds `;`, `$( )`
+      or a backtick becomes part of the shell command. The argument can be text the
+      user pasted from an issue or a web page, and when the model can invoke the
+      skill, the model writes the arguments itself. The command must pass the
+      permission check: outside auto mode a command that is not allowed aborts the
+      invocation, so the exposure is widest under a broad `allowed-tools` or allow
+      rule, or in a mode that skips prompts. In auto mode a command that needs
+      approval is handed to Claude to run. Claude Code 2.1.348 changed `claude -p`
+      and piped runs, where such lines with more than one plain word of arguments
+      are left for Claude to run; interactive sessions and older releases run them.
+
+
+      Limits of this check: it reads the command text. It does not judge whether
+      quoting in the command contains the argument (double quotes do not stop `$( )`
+      inside the substituted text), the permission rules that apply, the
+      `disableSkillShellExecution` setting, named placeholders from the `arguments`
+      frontmatter list, or a skill file that declares no `name`. A `$1` that belongs
+      to another program, such as awk, matches too, because Claude Code substitutes
+      it when an argument is passed at that position.
+    fix: >
+      Take `$ARGUMENTS` and the positional forms out of the `!` line. Put the
+      argument in the prose of the skill and let Claude run the command as a normal
+      tool call, where the permission prompt shows the final command. Keep `!` lines
+      to fixed commands. A literal `$1` for awk or sed is written `\$1`. Set
+      `disable-model-invocation: true` if the model has no reason to start the skill.

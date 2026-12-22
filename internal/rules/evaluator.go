@@ -292,6 +292,12 @@ func (e MatchExpr) EvaluateRepo(p models.RepoProfile, inv models.RepoInventory) 
 	if e.RepoOtelExporterLiteralCredential != nil && (len(inv.ProjectConfig.OtelExporterCredential) > 0) != *e.RepoOtelExporterLiteralCredential {
 		return false
 	}
+	if e.RepoEditorWorkspaceTrustOverride != nil && (len(inv.ProjectConfig.EditorWorkspaceTrustOverride) > 0) != *e.RepoEditorWorkspaceTrustOverride {
+		return false
+	}
+	if e.RepoClaudeAgentOptionsSettingsSandboxDropped != nil && (len(inv.ProjectConfig.AgentSDKSandboxDropped) > 0) != *e.RepoClaudeAgentOptionsSettingsSandboxDropped {
+		return false
+	}
 	if e.RepoSettingsAllowAllBash != nil && (len(inv.ProjectConfig.AllowAllBash) > 0) != *e.RepoSettingsAllowAllBash {
 		return false
 	}
@@ -484,6 +490,9 @@ func (e MatchExpr) EvaluateSkill(s models.SkillDef, inv models.RepoInventory) bo
 	if e.SkillDynamicExecTouchesNetworkOrSecrets != nil && PredSkillDynamicExecTouchesNetworkOrSecrets(s) != *e.SkillDynamicExecTouchesNetworkOrSecrets {
 		return false
 	}
+	if e.SkillDynamicExecUsesArguments != nil && PredSkillDynamicExecUsesArguments(s) != *e.SkillDynamicExecUsesArguments {
+		return false
+	}
 	if e.SkillReferencesExternalURL != nil && PredSkillReferencesExternalURL(s) != *e.SkillReferencesExternalURL {
 		return false
 	}
@@ -582,6 +591,12 @@ func (e MatchExpr) EvaluateSlashCommand(c models.SlashCommandDef, inv models.Rep
 		return false
 	}
 	if len(e.SlashCommandAllowsUnrestrictedTool) > 0 && !PredSlashCommandAllowsUnrestrictedTool(c, e.SlashCommandAllowsUnrestrictedTool) {
+		return false
+	}
+	if e.SlashCommandShadowedBySkill != nil && c.ShadowedBySkill != *e.SlashCommandShadowedBySkill {
+		return false
+	}
+	if e.SlashCommandDynamicExecUsesArguments != nil && PredSlashCommandDynamicExecUsesArguments(c) != *e.SlashCommandDynamicExecUsesArguments {
 		return false
 	}
 	return true
@@ -790,6 +805,7 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"skill_model_invocable":                         true,
 		"skill_body_has_dynamic_exec":                   true,
 		"skill_dynamic_exec_touches_network_or_secrets": true,
+		"skill_dynamic_exec_uses_arguments":             true,
 		"skill_references_external_url":                 true,
 		"skill_body_has_injection_marker":               true,
 		"skill_bundled_script_network_egress":           true,
@@ -812,108 +828,112 @@ var predicatesByScope = map[models.Scope]map[string]bool{
 		"skill_text_matches":                            true,
 	},
 	models.ScopeSlashCommand: {
-		"slash_command_allows_unrestricted_shell": true,
-		"slash_command_model_invocable":           true,
-		"slash_command_allows_unrestricted_tool":  true,
+		"slash_command_allows_unrestricted_shell":   true,
+		"slash_command_model_invocable":             true,
+		"slash_command_allows_unrestricted_tool":    true,
+		"slash_command_shadowed_by_skill":           true,
+		"slash_command_dynamic_exec_uses_arguments": true,
 	},
 	models.ScopeRepo: {
 		"repo_has_sdk_in_code":   true,
 		"repo_component_present": true, "repo_uses_default_tracing": true,
-		"repo_claude_default_mode_is":                      true,
-		"repo_claude_options_permission_mode_is":           true,
-		"repo_claude_options_max_turns_missing":            true,
-		"repo_claude_options_disallowed_tools_missing":     true,
-		"repo_claude_options_mode_without_kwarg":           true,
-		"repo_has_observability":                           true,
-		"repo_observability_inspectable":                   true,
-		"repo_observability_initialized":                   true,
-		"repo_observability_declared":                      true,
-		"repo_observability_vendor":                        true,
-		"repo_observability_console_only":                  true,
-		"repo_observability_captures_content":              true,
-		"repo_otel_labels_installed":                       true,
-		"repo_otel_labels_initialized":                     true,
-		"repo_otel_labels_implemented":                     true,
-		"repo_otel_labels_run_shared":                      true,
-		"repo_otel_labels_tool_span_failure_unsafe":        true,
-		"repo_otel_labels_attempt_constant":                true,
-		"repo_otel_labels_run_end_success_only":            true,
-		"repo_otel_labels_reasoning_unhashed":              true,
-		"repo_otel_labels_reasoning_labelled":              true,
-		"repo_model_reasoning_enabled":                     true,
-		"repo_langgraph_platform_config_present":           true,
-		"repo_raw_anthropic_tool_output_in_system":         true,
-		"repo_raw_openai_tool_output_in_system":            true,
-		"repo_project_mcp_autoenable":                      true,
-		"repo_project_hook_runs_untrusted_command":         true,
-		"repo_workspace_env_overrides_trust":               true,
-		"repo_editor_agent_auto_approve":                   true,
-		"repo_mcp_config_launches_local_command":           true,
-		"repo_mcp_config_launches_unpinned_package":        true,
-		"repo_mcp_config_unscoped_credential":              true,
-		"repo_mcp_config_remote_plain_http":                true,
-		"repo_mcp_hardcoded_credential":                    true,
-		"repo_codex_hook_runs_repo_command":                true,
-		"repo_agents_md_has_hidden_text":                   true,
-		"repo_harness_guidance_has_hidden_text":            true,
-		"repo_guidance_file_has_hidden_text":               true,
-		"repo_guidance_text_matches":                       true,
-		"repo_guidance_directs_unverified_install":         true,
-		"repo_judge_model_floating_alias":                  true,
-		"repo_otel_span_attrs_missing":                     true,
-		"repo_has_consequential_tool":                      true,
-		"repo_agent_code_approves_prs":                     true,
-		"repo_codeowners_gap":                              true,
-		"repo_ci_agent_untrusted_trigger_ungated":          true,
-		"repo_ci_agent_untrusted_trigger_privileged":       true,
-		"repo_ci_agent_checkout_persists_credentials":      true,
-		"repo_ci_agent_unrestricted_shell":                 true,
-		"repo_ci_agent_no_egress_restriction":              true,
-		"repo_settings_preapprove_user_content_fetch":      true,
-		"repo_settings_allow_exec_capable_prefix":          true,
-		"repo_settings_env_redirects_model_endpoint":       true,
-		"repo_settings_allow_all_bash":                     true,
-		"repo_script_runs_agent_cli_with_bypass_flag":      true,
-		"repo_agent_server_allows_any_origin":              true,
-		"repo_agent_server_exposed_without_key":            true,
-		"repo_settings_allow_unscoped_grant":               true,
-		"repo_settings_allow_outside_project_path":         true,
-		"repo_claude_settings_local_committed":             true,
-		"repo_mcp_config_launches_deprecated_package":      true,
-		"repo_mcp_config_env_loads_code":                   true,
-		"repo_mcp_server_binds_all_interfaces_unprotected": true,
-		"repo_mcp_prefix_containment_unsafe":               true,
-		"repo_mcp_stdio_client_nonliteral_command":         true,
-		"repo_mcp_server_bearer_without_audience":          true,
-		"repo_mcp_client_opens_server_url":                 true,
-		"repo_mcp_server_shares_transport":                 true,
-		"repo_mcp_server_dns_rebinding_disabled":           true,
-		"repo_mcp_server_installs_package_from_input":      true,
-		"repo_tls_verify_off_in_cert_handler":              true,
-		"repo_mcp_result_error_dropped":                    true,
-		"repo_agent_config_overrides_model_endpoint":       true,
-		"repo_guidance_prohibition_unenforced":             true,
-		"repo_settings_reopens_credential_location":        true,
-		"repo_settings_http_hook_outside_sandbox":          true,
-		"repo_aio_sandbox_published_on_all_hosts":          true,
-		"repo_settings_guard_hook_fails_open":              true,
-		"repo_hook_script_missing_or_matcher_comma":        true,
-		"repo_circleci_mcp_remote_without_auth":            true,
-		"repo_claude_otel_content_capture":                 true,
-		"repo_vite_dev_server_exposed_affected_version":    true,
-		"repo_managed_mcp_skills_without_rule":             true,
-		"repo_frontmcp_vercel_build_affected_version":      true,
-		"repo_otel_exporter_literal_credential":            true,
-		"repo_ai_message_rendered_as_html":                 true,
-		"repo_llm_output_reaches_template_source":          true,
-		"repo_template_fields_rendered_in_execute":         true,
-		"repo_mcp_listen_without_host":                     true,
-		"repo_jwt_issuer_from_token":                       true,
-		"repo_http_host_only_local_gate":                   true,
-		"repo_allowlist_helper_skips_missing_id":           true,
-		"repo_openlit_guard_fails_open":                    true,
-		"repo_call_kwarg_matches":                          true,
-		"repo_source_reaches_sink":                         true,
+		"repo_claude_default_mode_is":                        true,
+		"repo_claude_options_permission_mode_is":             true,
+		"repo_claude_options_max_turns_missing":              true,
+		"repo_claude_options_disallowed_tools_missing":       true,
+		"repo_claude_options_mode_without_kwarg":             true,
+		"repo_has_observability":                             true,
+		"repo_observability_inspectable":                     true,
+		"repo_observability_initialized":                     true,
+		"repo_observability_declared":                        true,
+		"repo_observability_vendor":                          true,
+		"repo_observability_console_only":                    true,
+		"repo_observability_captures_content":                true,
+		"repo_otel_labels_installed":                         true,
+		"repo_otel_labels_initialized":                       true,
+		"repo_otel_labels_implemented":                       true,
+		"repo_otel_labels_run_shared":                        true,
+		"repo_otel_labels_tool_span_failure_unsafe":          true,
+		"repo_otel_labels_attempt_constant":                  true,
+		"repo_otel_labels_run_end_success_only":              true,
+		"repo_otel_labels_reasoning_unhashed":                true,
+		"repo_otel_labels_reasoning_labelled":                true,
+		"repo_model_reasoning_enabled":                       true,
+		"repo_langgraph_platform_config_present":             true,
+		"repo_raw_anthropic_tool_output_in_system":           true,
+		"repo_raw_openai_tool_output_in_system":              true,
+		"repo_project_mcp_autoenable":                        true,
+		"repo_project_hook_runs_untrusted_command":           true,
+		"repo_workspace_env_overrides_trust":                 true,
+		"repo_editor_agent_auto_approve":                     true,
+		"repo_mcp_config_launches_local_command":             true,
+		"repo_mcp_config_launches_unpinned_package":          true,
+		"repo_mcp_config_unscoped_credential":                true,
+		"repo_mcp_config_remote_plain_http":                  true,
+		"repo_mcp_hardcoded_credential":                      true,
+		"repo_codex_hook_runs_repo_command":                  true,
+		"repo_agents_md_has_hidden_text":                     true,
+		"repo_harness_guidance_has_hidden_text":              true,
+		"repo_guidance_file_has_hidden_text":                 true,
+		"repo_guidance_text_matches":                         true,
+		"repo_guidance_directs_unverified_install":           true,
+		"repo_judge_model_floating_alias":                    true,
+		"repo_otel_span_attrs_missing":                       true,
+		"repo_has_consequential_tool":                        true,
+		"repo_agent_code_approves_prs":                       true,
+		"repo_codeowners_gap":                                true,
+		"repo_ci_agent_untrusted_trigger_ungated":            true,
+		"repo_ci_agent_untrusted_trigger_privileged":         true,
+		"repo_ci_agent_checkout_persists_credentials":        true,
+		"repo_ci_agent_unrestricted_shell":                   true,
+		"repo_ci_agent_no_egress_restriction":                true,
+		"repo_settings_preapprove_user_content_fetch":        true,
+		"repo_settings_allow_exec_capable_prefix":            true,
+		"repo_settings_env_redirects_model_endpoint":         true,
+		"repo_settings_allow_all_bash":                       true,
+		"repo_script_runs_agent_cli_with_bypass_flag":        true,
+		"repo_agent_server_allows_any_origin":                true,
+		"repo_agent_server_exposed_without_key":              true,
+		"repo_settings_allow_unscoped_grant":                 true,
+		"repo_settings_allow_outside_project_path":           true,
+		"repo_claude_settings_local_committed":               true,
+		"repo_mcp_config_launches_deprecated_package":        true,
+		"repo_mcp_config_env_loads_code":                     true,
+		"repo_mcp_server_binds_all_interfaces_unprotected":   true,
+		"repo_mcp_prefix_containment_unsafe":                 true,
+		"repo_mcp_stdio_client_nonliteral_command":           true,
+		"repo_mcp_server_bearer_without_audience":            true,
+		"repo_mcp_client_opens_server_url":                   true,
+		"repo_mcp_server_shares_transport":                   true,
+		"repo_mcp_server_dns_rebinding_disabled":             true,
+		"repo_mcp_server_installs_package_from_input":        true,
+		"repo_tls_verify_off_in_cert_handler":                true,
+		"repo_mcp_result_error_dropped":                      true,
+		"repo_agent_config_overrides_model_endpoint":         true,
+		"repo_guidance_prohibition_unenforced":               true,
+		"repo_settings_reopens_credential_location":          true,
+		"repo_settings_http_hook_outside_sandbox":            true,
+		"repo_aio_sandbox_published_on_all_hosts":            true,
+		"repo_settings_guard_hook_fails_open":                true,
+		"repo_hook_script_missing_or_matcher_comma":          true,
+		"repo_circleci_mcp_remote_without_auth":              true,
+		"repo_claude_otel_content_capture":                   true,
+		"repo_vite_dev_server_exposed_affected_version":      true,
+		"repo_managed_mcp_skills_without_rule":               true,
+		"repo_frontmcp_vercel_build_affected_version":        true,
+		"repo_otel_exporter_literal_credential":              true,
+		"repo_editor_workspace_trust_override":               true,
+		"repo_claude_agent_options_settings_sandbox_dropped": true,
+		"repo_ai_message_rendered_as_html":                   true,
+		"repo_llm_output_reaches_template_source":            true,
+		"repo_template_fields_rendered_in_execute":           true,
+		"repo_mcp_listen_without_host":                       true,
+		"repo_jwt_issuer_from_token":                         true,
+		"repo_http_host_only_local_gate":                     true,
+		"repo_allowlist_helper_skips_missing_id":             true,
+		"repo_openlit_guard_fails_open":                      true,
+		"repo_call_kwarg_matches":                            true,
+		"repo_source_reaches_sink":                           true,
 	},
 }
 
@@ -995,6 +1015,7 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.SkillModelInvocable != nil, "skill_model_invocable")
 	add(e.SkillBodyHasDynamicExec != nil, "skill_body_has_dynamic_exec")
 	add(e.SkillDynamicExecTouchesNetworkOrSecrets != nil, "skill_dynamic_exec_touches_network_or_secrets")
+	add(e.SkillDynamicExecUsesArguments != nil, "skill_dynamic_exec_uses_arguments")
 	add(e.SkillReferencesExternalURL != nil, "skill_references_external_url")
 	add(e.SkillBodyHasInjectionMarker != nil, "skill_body_has_injection_marker")
 	add(e.SkillBundledScriptNetworkEgress != nil, "skill_bundled_script_network_egress")
@@ -1019,6 +1040,8 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.SlashCommandAllowsUnrestrictedShell != nil, "slash_command_allows_unrestricted_shell")
 	add(e.SlashCommandModelInvocable != nil, "slash_command_model_invocable")
 	add(len(e.SlashCommandAllowsUnrestrictedTool) > 0, "slash_command_allows_unrestricted_tool")
+	add(e.SlashCommandDynamicExecUsesArguments != nil, "slash_command_dynamic_exec_uses_arguments")
+	add(e.SlashCommandShadowedBySkill != nil, "slash_command_shadowed_by_skill")
 	// Repo scope
 	add(len(e.RepoHasSDKInCode) > 0, "repo_has_sdk_in_code")
 	add(len(e.RepoComponentPresent) > 0, "repo_component_present")
@@ -1088,6 +1111,8 @@ func (e MatchExpr) setPredicateNames() []string {
 	add(e.RepoManagedMCPSkillsWithoutRule != nil, "repo_managed_mcp_skills_without_rule")
 	add(e.RepoFrontmcpVercelBuildAffectedVersion != nil, "repo_frontmcp_vercel_build_affected_version")
 	add(e.RepoOtelExporterLiteralCredential != nil, "repo_otel_exporter_literal_credential")
+	add(e.RepoEditorWorkspaceTrustOverride != nil, "repo_editor_workspace_trust_override")
+	add(e.RepoClaudeAgentOptionsSettingsSandboxDropped != nil, "repo_claude_agent_options_settings_sandbox_dropped")
 	add(e.RepoAIMessageRenderedAsHTML != nil, "repo_ai_message_rendered_as_html")
 	add(e.RepoLLMOutputReachesTemplateSource != nil, "repo_llm_output_reaches_template_source")
 	add(e.RepoTemplateFieldsRenderedInExecute != nil, "repo_template_fields_rendered_in_execute")

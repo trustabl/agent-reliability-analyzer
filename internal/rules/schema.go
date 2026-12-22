@@ -146,36 +146,42 @@ type MatchExpr struct {
 	SubagentInheritsAllTools *bool    `yaml:"subagent_inherits_all_tools,omitempty"`
 
 	// Skill-scope predicates
-	SkillAllowsUnrestrictedShell            *bool               `yaml:"skill_allows_unrestricted_shell,omitempty"`
-	SkillAllowsTool                         []string            `yaml:"skill_allows_tool,omitempty"`
-	SkillAllowsUnrestrictedTool             []string            `yaml:"skill_allows_unrestricted_tool,omitempty"`
-	SkillModelInvocable                     *bool               `yaml:"skill_model_invocable,omitempty"`
-	SkillBodyHasDynamicExec                 *bool               `yaml:"skill_body_has_dynamic_exec,omitempty"`
-	SkillDynamicExecTouchesNetworkOrSecrets *bool               `yaml:"skill_dynamic_exec_touches_network_or_secrets,omitempty"`
-	SkillReferencesExternalURL              *bool               `yaml:"skill_references_external_url,omitempty"`
-	SkillBodyHasInjectionMarker             *bool               `yaml:"skill_body_has_injection_marker,omitempty"`
-	SkillBundledScriptNetworkEgress         *bool               `yaml:"skill_bundled_script_network_egress,omitempty"`
-	SkillBundledScriptReadsSecrets          *bool               `yaml:"skill_bundled_script_reads_secrets,omitempty"`
-	SkillBundledFileHasHardcodedSecret      *bool               `yaml:"skill_bundled_file_has_hardcoded_secret,omitempty"`
-	SkillBundledScriptDecodesAndExecutes    *bool               `yaml:"skill_bundled_script_decodes_and_executes,omitempty"`
-	SkillBundledScriptDestructiveCommand    *bool               `yaml:"skill_bundled_script_destructive_command,omitempty"`
-	SkillBundledScriptPrintsSecret          *bool               `yaml:"skill_bundled_script_prints_secret,omitempty"`
-	SkillBundledFileIsOpaque                *bool               `yaml:"skill_bundled_file_is_opaque,omitempty"`
-	SkillUnpinnedInstall                    *bool               `yaml:"skill_unpinned_install,omitempty"`
-	SkillDownloadExecUnverified             *bool               `yaml:"skill_download_exec_unverified,omitempty"`
-	SkillDescriptionToolMismatch            *bool               `yaml:"skill_description_tool_mismatch,omitempty"`
-	SkillHasDescription                     *bool               `yaml:"skill_has_description,omitempty"`
-	SkillIsAgentSpecific                    *bool               `yaml:"skill_is_agent_specific,omitempty"`
-	SkillHasDuplicateToolRefs               *bool               `yaml:"skill_has_duplicate_tool_refs,omitempty"`
-	SkillBodyHasText                        []string            `yaml:"skill_body_has_text,omitempty"`
-	SkillNameHasText                        []string            `yaml:"skill_name_has_text,omitempty"`
-	SkillDescriptionHasText                 []string            `yaml:"skill_description_has_text,omitempty"`
-	SkillTextMatches                        *SkillTextMatchExpr `yaml:"skill_text_matches,omitempty"`
+	SkillAllowsUnrestrictedShell            *bool    `yaml:"skill_allows_unrestricted_shell,omitempty"`
+	SkillAllowsTool                         []string `yaml:"skill_allows_tool,omitempty"`
+	SkillAllowsUnrestrictedTool             []string `yaml:"skill_allows_unrestricted_tool,omitempty"`
+	SkillModelInvocable                     *bool    `yaml:"skill_model_invocable,omitempty"`
+	SkillBodyHasDynamicExec                 *bool    `yaml:"skill_body_has_dynamic_exec,omitempty"`
+	SkillDynamicExecTouchesNetworkOrSecrets *bool    `yaml:"skill_dynamic_exec_touches_network_or_secrets,omitempty"`
+	// Static batch 18 (schema 65): a dynamic-context command holds $ARGUMENTS or $0..$9 (CSKILL-097).
+	SkillDynamicExecUsesArguments        *bool               `yaml:"skill_dynamic_exec_uses_arguments,omitempty"`
+	SkillReferencesExternalURL           *bool               `yaml:"skill_references_external_url,omitempty"`
+	SkillBodyHasInjectionMarker          *bool               `yaml:"skill_body_has_injection_marker,omitempty"`
+	SkillBundledScriptNetworkEgress      *bool               `yaml:"skill_bundled_script_network_egress,omitempty"`
+	SkillBundledScriptReadsSecrets       *bool               `yaml:"skill_bundled_script_reads_secrets,omitempty"`
+	SkillBundledFileHasHardcodedSecret   *bool               `yaml:"skill_bundled_file_has_hardcoded_secret,omitempty"`
+	SkillBundledScriptDecodesAndExecutes *bool               `yaml:"skill_bundled_script_decodes_and_executes,omitempty"`
+	SkillBundledScriptDestructiveCommand *bool               `yaml:"skill_bundled_script_destructive_command,omitempty"`
+	SkillBundledScriptPrintsSecret       *bool               `yaml:"skill_bundled_script_prints_secret,omitempty"`
+	SkillBundledFileIsOpaque             *bool               `yaml:"skill_bundled_file_is_opaque,omitempty"`
+	SkillUnpinnedInstall                 *bool               `yaml:"skill_unpinned_install,omitempty"`
+	SkillDownloadExecUnverified          *bool               `yaml:"skill_download_exec_unverified,omitempty"`
+	SkillDescriptionToolMismatch         *bool               `yaml:"skill_description_tool_mismatch,omitempty"`
+	SkillHasDescription                  *bool               `yaml:"skill_has_description,omitempty"`
+	SkillIsAgentSpecific                 *bool               `yaml:"skill_is_agent_specific,omitempty"`
+	SkillHasDuplicateToolRefs            *bool               `yaml:"skill_has_duplicate_tool_refs,omitempty"`
+	SkillBodyHasText                     []string            `yaml:"skill_body_has_text,omitempty"`
+	SkillNameHasText                     []string            `yaml:"skill_name_has_text,omitempty"`
+	SkillDescriptionHasText              []string            `yaml:"skill_description_has_text,omitempty"`
+	SkillTextMatches                     *SkillTextMatchExpr `yaml:"skill_text_matches,omitempty"`
 
 	// Slash-command-scope predicates
 	SlashCommandAllowsUnrestrictedShell *bool    `yaml:"slash_command_allows_unrestricted_shell,omitempty"`
 	SlashCommandModelInvocable          *bool    `yaml:"slash_command_model_invocable,omitempty"`
 	SlashCommandAllowsUnrestrictedTool  []string `yaml:"slash_command_allows_unrestricted_tool,omitempty"`
+	// Static batch 18 (schema 65, CCMD-004).
+	SlashCommandDynamicExecUsesArguments *bool `yaml:"slash_command_dynamic_exec_uses_arguments,omitempty"`
+	// Static batch 18 (schema 65, CCMD-005): a same-named skill directory runs in place of the file.
+	SlashCommandShadowedBySkill *bool `yaml:"slash_command_shadowed_by_skill,omitempty"`
 
 	// Repo-scope predicates
 	RepoHasSDKInCode                        []string                    `yaml:"repo_has_sdk_in_code,omitempty"`
@@ -283,8 +289,11 @@ type MatchExpr struct {
 	RepoManagedMCPSkillsWithoutRule         *bool `yaml:"repo_managed_mcp_skills_without_rule,omitempty"`
 	RepoFrontmcpVercelBuildAffectedVersion  *bool `yaml:"repo_frontmcp_vercel_build_affected_version,omitempty"`
 	RepoOtelExporterLiteralCredential       *bool `yaml:"repo_otel_exporter_literal_credential,omitempty"`
-	SkillFileCharsetHazard                  *bool `yaml:"skill_file_charset_hazard,omitempty"`
-	ToolUpdateOmissionUnstated              *bool `yaml:"tool_update_omission_unstated,omitempty"`
+	// Static batch 18 (schema 65): AGCFG-035 and CSDK-210.
+	RepoEditorWorkspaceTrustOverride             *bool `yaml:"repo_editor_workspace_trust_override,omitempty"`
+	RepoClaudeAgentOptionsSettingsSandboxDropped *bool `yaml:"repo_claude_agent_options_settings_sandbox_dropped,omitempty"`
+	SkillFileCharsetHazard                       *bool `yaml:"skill_file_charset_hazard,omitempty"`
+	ToolUpdateOmissionUnstated                   *bool `yaml:"tool_update_omission_unstated,omitempty"`
 	// Static batch 17 (schema 63). repo_ai_message_rendered_as_html reads the MCPCodeFact kind
 	// ai_message_raw_html (VAI-202); repo_template_fields_rendered_in_execute reads the kind
 	// template_fields_rendered_in_execute (RAW-005); repo_llm_output_reaches_template_source reads

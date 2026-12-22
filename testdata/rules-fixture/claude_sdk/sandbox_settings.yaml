@@ -1,0 +1,42 @@
+policy:
+  id: claude_sdk_sandbox_settings
+  name: Claude Agent SDK sandbox settings
+  category: claude_sdk
+  description: >
+    Sandbox restrictions that a Claude Agent SDK session configuration does not
+    apply as written.
+
+rules:
+  - id: CSDK-210
+    title: SDK sandbox option replaces the sandbox deny rules in settings
+    severity: high
+    confidence: 0.6
+    applies_to:
+      - claude_sdk
+    scope: repo
+    match:
+      repo_claude_agent_options_settings_sandbox_dropped: true
+    explanation: >
+      A `ClaudeAgentOptions` call sets both `settings` and `sandbox`, the settings
+      sandbox block holds deny rules or credential rules, and the repo resolves
+      `claude-agent-sdk` below 0.2.191. Those releases assign the `sandbox` option
+      over the settings `sandbox` block, so `filesystem.denyRead`,
+      `filesystem.denyWrite`, `credentials` and `network.deniedDomains` written in
+      settings are not sent to Claude Code, and no warning is raised. A path or
+      domain that the author blocked is reachable from the sandboxed shell. Release
+      0.2.191 merges the two blocks.
+
+
+      Limits of this check: it reads a Python `settings=` value written as a string
+      literal, either inline JSON or the path of a JSON file in the repo, found in the
+      calling file's folder or one above it. A variable, a `json.dumps` call, an
+      f-string, a `**` unpacked call, `extra_args` and an option set after
+      construction are not read. A variable `sandbox=` counts as set although it
+      may be `None` at run time. It does not compare the two blocks, so a `sandbox`
+      option that repeats the same deny entries is still reported. The version comes
+      from a uv, Poetry or Pipenv lockfile or an exact pin; a version range with no
+      lockfile is not judged, and the installed version of a deployment is not seen.
+    fix: >
+      Upgrade to `claude-agent-sdk>=0.2.191` and refresh the lockfile. Until then,
+      write the deny rules into the `sandbox` option itself, or drop the `sandbox`
+      option and set the whole block in `settings`.

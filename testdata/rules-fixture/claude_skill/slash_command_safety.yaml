@@ -107,3 +107,69 @@ rules:
       access. If it does, pin `WebFetch` to a domain you control with
       `WebFetch(domain:example.com)`, and treat everything retrieved as untrusted input:
       keep it out of instructions and do not let it widen tool permissions.
+
+  - id: CCMD-004
+    title: Slash command builds a load-time shell command from its arguments
+    severity: high
+    confidence: 0.6
+    applies_to:
+      - claude_slash_command
+    scope: slash_command
+    match:
+      slash_command_dynamic_exec_uses_arguments: true
+    explanation: >
+      A dynamic-context command in this command file (the inline !`cmd` form or a
+      ```! block) holds `$ARGUMENTS`, `$ARGUMENTS[n]` or `$0` to `$9`. Claude Code
+      substitutes the argument text into the command and then runs it while it
+      renders the file, before the model reads it. The skills page, which covers
+      command files, describes a text substitution and no quoting step, so an
+      argument that holds `;`, `$( )` or a backtick becomes part of the shell
+      command. Unless `disable-model-invocation` is set, the model can start the
+      command and write the arguments itself. The command must pass the permission
+      check: outside auto mode a command that is not allowed aborts the invocation,
+      so the exposure is widest under a broad `allowed-tools` or allow rule, or in a
+      mode that skips prompts. Claude Code 2.1.348 changed `claude -p` and piped runs,
+      where such lines with more than one plain word of arguments are left for
+      Claude to run; interactive sessions and older releases run them.
+
+
+      Limits of this check: it reads the command text. It does not judge whether
+      quoting in the command contains the argument, the permission rules that apply,
+      the `disableSkillShellExecution` setting or named placeholders from the
+      `arguments` frontmatter list. A `$1` that belongs to another program, such as
+      awk, matches too, because Claude Code substitutes it when an argument is passed
+      at that position.
+    fix: >
+      Take `$ARGUMENTS` and the positional forms out of the `!` line. Put the
+      argument in the prompt text and let Claude run the command as a normal tool
+      call, where the permission prompt shows the final command. A literal `$1` for
+      awk or sed is written `\$1`. Set `disable-model-invocation: true` if the model
+      has no reason to start the command.
+
+  - id: CCMD-005
+    title: Slash command file is shadowed by a skill of the same name
+    severity: low
+    confidence: 0.8
+    applies_to:
+      - claude_slash_command
+    scope: slash_command
+    match:
+      slash_command_shadowed_by_skill: true
+    explanation: >
+      This file in `.claude/commands/` has the same name as a skill directory in the
+      same `.claude/skills/` folder. Claude Code's skills page says that when a skill
+      and a command file share a name, the skill runs. Typing the name runs the
+      skill, and the instructions, `allowed-tools` and `disable-model-invocation`
+      in this file have no effect. An edit to this file changes nothing, and a
+      reader who reviews it reviews text that Claude Code does not load.
+
+
+      Limits of this check: it compares the file name with the skill's directory
+      name in one `.claude/` folder. It does not compare a frontmatter `name` (a
+      name that a command already uses does not replace the command), personal,
+      managed or added-directory skills, command files in subfolders, plugin
+      layouts, or `skillOverrides` settings that hide the skill.
+    fix: >
+      Delete the command file if the skill replaced it. If both are wanted, rename
+      one of them, and move any instruction or frontmatter that the skill lacks into
+      the skill first.

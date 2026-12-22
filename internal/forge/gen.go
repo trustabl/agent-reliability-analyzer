@@ -71,6 +71,8 @@ func matchCondition(expr rules.MatchExpr) string {
 		return "Any skill body that uses the backtick-exec or fenced-exec form."
 	case expr.SkillDynamicExecTouchesNetworkOrSecrets != nil:
 		return "Any dynamic-context command performing network egress or accessing credentials."
+	case expr.SkillDynamicExecUsesArguments != nil:
+		return "Any dynamic-context command that interpolates $ARGUMENTS or a positional argument."
 	case expr.SkillReferencesExternalURL != nil:
 		return "Any skill body that references an http(s) URL."
 	case expr.SkillBodyHasInjectionMarker != nil:
