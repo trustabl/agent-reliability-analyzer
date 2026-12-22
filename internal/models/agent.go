@@ -347,7 +347,13 @@ type SlashCommandDef struct {
 	Model                  string      `json:"model,omitempty"`
 	ArgumentHint           string      `json:"argument_hint,omitempty"`
 	DisableModelInvocation bool        `json:"disable_model_invocation,omitempty"`
-	Location                           // file_path = command .md path
+	// DynamicExecCommands holds the shell payloads Claude Code runs while it renders the command: the
+	// inline !`cmd` form and the lines of a ```! block, as on SkillDef.
+	DynamicExecCommands []string `json:"dynamic_exec_commands,omitempty"`
+	// ShadowedBySkill is true when a skill directory of the same name sits in the same .claude folder,
+	// so /name runs the skill and not this file.
+	ShadowedBySkill bool `json:"shadowed_by_skill,omitempty"`
+	Location             // file_path = command .md path
 }
 
 // PluginManifest is one parsed .claude-plugin manifest: a plugin.json (single
@@ -532,6 +538,12 @@ type ProjectConfigFacts struct {
 	// headers value in committed agent settings, a Claude Code workflow step or Agent SDK options env.
 	// AGCFG-033 reads it.
 	OtelExporterCredential []ConfigHit `json:"otel_exporter_credential,omitempty"`
+	// EditorWorkspaceTrustOverride is a .vscode/settings.json that sets a workspace-trust preference
+	// (AGCFG-035).
+	EditorWorkspaceTrustOverride []ConfigHit `json:"editor_workspace_trust_override,omitempty"`
+	// AgentSDKSandboxDropped is a ClaudeAgentOptions call whose settings sandbox rules the sandbox option
+	// replaces on claude-agent-sdk before 0.2.191 (CSDK-210).
+	AgentSDKSandboxDropped []ConfigHit `json:"agent_sdk_sandbox_dropped,omitempty"`
 	// ScriptAgentBypass is a package.json lifecycle script, a .husky hook line or a
 	// JS/TS process-spawn call that starts claude, gemini, codex, aider or "q chat"
 	// with a flag its vendor documents as turning off approvals or the sandbox. The

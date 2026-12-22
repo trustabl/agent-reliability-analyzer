@@ -462,6 +462,7 @@ func Run(cfg Config) (models.ScanResult, error) {
 	// CI-006: agent-invocable code that approves or admin-merges a pull request.
 	inventory.ProjectConfig.AgentPRSelfApproval = analysis.DiscoverAgentPRSelfApproval(profile.Manifest, inventory.Skills, inventory.SlashCommands, inventory.ClaudeSettings)
 	inventory.ClaudeAgentOptions = analysis.DiscoverClaudeAgentOptions(parsed)
+	inventory.ProjectConfig.AgentSDKSandboxDropped = analysis.SDKSandboxDroppedHits(profile.Manifest, inventory.ClaudeAgentOptions)
 	inventory.AgentRunCalls = analysis.DiscoverAgentRunCalls(parsed)
 	// MCP-203: MCP server code binding an HTTP transport to a literal wildcard host.
 	inventory.MCPServerBinds = analysis.DiscoverMCPServerBinds(parsed, tsFiles)

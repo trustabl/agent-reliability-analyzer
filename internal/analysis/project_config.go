@@ -120,7 +120,9 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 		case models.ComponentMCPConfig:
 			addMCPHits(&f, jsonMCPHits(c.Path, readConfig(manifest.RepoRoot, c.Path)))
 		case models.ComponentEditorSettings:
-			f.EditorAutoApprove = append(f.EditorAutoApprove, editorHits(c.Path, readConfig(manifest.RepoRoot, c.Path))...)
+			raw := readConfig(manifest.RepoRoot, c.Path)
+			f.EditorAutoApprove = append(f.EditorAutoApprove, editorHits(c.Path, raw)...)
+			f.EditorWorkspaceTrustOverride = append(f.EditorWorkspaceTrustOverride, workspaceTrustHits(c.Path, raw)...)
 		case models.ComponentAgentEnvFile:
 			f.TrustOverrideEnv = append(f.TrustOverrideEnv, envHits(c.Path, readConfig(manifest.RepoRoot, c.Path))...)
 		case models.ComponentHarnessGuidance:
@@ -146,6 +148,7 @@ func DiscoverProjectConfig(manifest models.ScanManifest, claude []models.ClaudeS
 	f.RiskyHooks = sortHits(f.RiskyHooks)
 	f.TrustOverrideEnv = sortHits(f.TrustOverrideEnv)
 	f.EditorAutoApprove = sortHits(f.EditorAutoApprove)
+	f.EditorWorkspaceTrustOverride = sortHits(f.EditorWorkspaceTrustOverride)
 	f.LocalMCPLaunch = sortHits(f.LocalMCPLaunch)
 	f.UnpinnedMCPLaunch = sortHits(f.UnpinnedMCPLaunch)
 	f.UnscopedMCPCredential = sortHits(f.UnscopedMCPCredential)

@@ -684,6 +684,8 @@ rules:
 #       skill_allows_unrestricted_shell. Bool predicate; negate with `false`.
 #
 #   slash_command_model_invocable: true
+#   slash_command_dynamic_exec_uses_arguments: true   # the same test on a command file
+#   slash_command_shadowed_by_skill: true   # .claude/commands/<n>.md beside .claude/skills/<n>/SKILL.md
 #       Fires when the model can start the command itself
 #       (disable-model-invocation is not set). Bool predicate.
 #
@@ -731,6 +733,7 @@ rules:
 #       grant. Bool predicate.
 #
 #   skill_body_has_dynamic_exec: true
+#   skill_dynamic_exec_uses_arguments: true   # a !`cmd` or ```! command holds $ARGUMENTS or $0..$9
 #       Fires when the SKILL.md body uses dynamic-context shell execution (the
 #       inline !`cmd` form or a ```! fenced block), which Claude Code runs during
 #       preprocessing — before the model sees the skill. Bool predicate.
@@ -1351,6 +1354,8 @@ rules:
 #       while a lockfile, an exact package.json pin or an npx frontmcp@<version> names frontmcp 0.6.3 up to
 #       1.15.4 (ProjectConfigFacts.FrontmcpVercelBuildAffected). MCP-233.
 #   repo_otel_exporter_literal_credential: true | false
+#   repo_editor_workspace_trust_override: true | false   # .vscode/settings.json sets a workspace-trust preference
+#   repo_claude_agent_options_settings_sandbox_dropped: true | false   # settings sandbox rules + sandbox=, SDK < 0.2.191
 #       Schema 62. A committed Claude Code settings file or managed-settings.json env block, the env of a
 #       GitHub Actions step that runs Claude Code, or Agent SDK options env sets an
 #       OTEL_EXPORTER_OTLP_ENDPOINT (or per-signal endpoint) whose URL holds user:password@ with a literal

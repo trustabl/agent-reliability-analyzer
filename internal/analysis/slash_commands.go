@@ -26,6 +26,7 @@ type slashCommandFrontmatter struct {
 // the name and location are populated in that case.
 func DiscoverSlashCommands(manifest models.ScanManifest) []models.SlashCommandDef {
 	var out []models.SlashCommandDef
+	shadowed := skillShadowedCommands(manifest)
 	for _, c := range manifest.Components {
 		if c.Kind != models.ComponentSlashCommand {
 			continue
@@ -53,6 +54,12 @@ func DiscoverSlashCommands(manifest models.ScanManifest) []models.SlashCommandDe
 				def.EndLine = endLine
 			}
 		}
+		body := raw
+		if _, b, _, _, ok := extractFrontmatterAndBody(raw); ok {
+			body = b
+		}
+		def.DynamicExecCommands, _, _, _, _, _, _ = parseSkillBody(string(body))
+		def.ShadowedBySkill = shadowed[c.Path]
 		out = append(out, def)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].FilePath < out[j].FilePath })

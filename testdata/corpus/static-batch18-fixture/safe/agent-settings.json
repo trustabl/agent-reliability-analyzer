@@ -1,0 +1,6 @@
+{
+  "sandbox": {
+    "filesystem": {"denyRead": ["~/.ssh"]},
+    "network": {"deniedDomains": ["paste.example.com"]}
+  }
+}

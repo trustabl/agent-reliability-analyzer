@@ -333,6 +333,10 @@ func configHitLocation(m MatchExpr, pc models.ProjectConfigFacts) (string, int) 
 		hits = pc.FrontmcpVercelBuildAffected
 	case m.RepoOtelExporterLiteralCredential != nil:
 		hits = pc.OtelExporterCredential
+	case m.RepoEditorWorkspaceTrustOverride != nil:
+		hits = pc.EditorWorkspaceTrustOverride
+	case m.RepoClaudeAgentOptionsSettingsSandboxDropped != nil:
+		hits = pc.AgentSDKSandboxDropped
 	case m.RepoSettingsAllowAllBash != nil:
 		hits = pc.AllowAllBash
 	case m.RepoScriptRunsAgentCliWithBypassFlag != nil:

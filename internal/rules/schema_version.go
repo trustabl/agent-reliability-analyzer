@@ -181,4 +181,9 @@ package rules
 // SSRF rules (CSDK-009, OAI-018, ADK-012, LC-005, PYD-005, CREW-005, AG2-011) move to it
 // from has_dynamic_url_call, which also matched URLs built from module constants and
 // environment values. A binary below 64 skips those rules with META-005.
-const SupportedSchemaVersion = 64
+//
+// Schema 65 (static batch 18) adds five predicates: skill_dynamic_exec_uses_arguments (skill scope),
+// slash_command_dynamic_exec_uses_arguments and slash_command_shadowed_by_skill (slash_command
+// scope), and repo_editor_workspace_trust_override and
+// repo_claude_agent_options_settings_sandbox_dropped (repo scope, ProjectConfigFacts). A binary below 65 skips the rules that use them with META-005.
+const SupportedSchemaVersion = 65

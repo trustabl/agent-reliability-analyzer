@@ -1,0 +1,4 @@
+{
+  "security.workspace.trust.untrustedFiles": "prompt",
+  "editor.tabSize": 2
+}
