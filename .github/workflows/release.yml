@@ -287,6 +287,12 @@ jobs:
       - uses: snapcore/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79 # v1
         if: steps.gate.outputs.enabled == 'true'
         id: build
+      # Only a snap that installs and scans is published.
+      - name: Install the snap and run a scan
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          SNAP_FILE: ${{ steps.build.outputs.snap }}
+        run: .github/scripts/snap-smoke.sh "$SNAP_FILE"
       - uses: snapcore/action-publish@214b86e5ca036ead1668c79afb81e550e6c54d40 # v1
         if: steps.gate.outputs.enabled == 'true'
         with:

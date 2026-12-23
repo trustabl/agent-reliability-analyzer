@@ -1,0 +1,28 @@
+# Installs the PUBLISHED trustabl snap from the Snap Store on fresh Ubuntu
+# runners (amd64 and arm64) and runs .github/scripts/snap-smoke.sh: version,
+# a scan of a small agent project, and trustabl forge. The release workflow
+# runs the same script on each snap before publishing it; this one checks
+# what users actually get from the store.
+name: snap-smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - snap/**
+      - .github/scripts/snap-smoke.sh
+      - .github/workflows/snap-smoke.yml
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: .github/scripts/snap-smoke.sh store
