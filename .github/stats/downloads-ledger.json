@@ -1472,6 +1472,13 @@
   },
   {
    "week": "2026-12-28",
+   "product": "agent-dashboard",
+   "channel": "npm",
+   "total": 886,
+   "change": null
+  },
+  {
+   "week": "2026-12-28",
    "product": "agent-network-access-probe",
    "channel": "claude-directory",
    "total": 49,
