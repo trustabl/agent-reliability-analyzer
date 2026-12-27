@@ -207,6 +207,7 @@ week,product,channel,total,change,note
 2026-12-21,code-execution-agent-reliability-skills,github,1,0,
 2026-12-21,code-execution-agent-reliability-skills,npm,585,94,
 2026-12-28,agent-dashboard,github,0,0,
+2026-12-28,agent-dashboard,npm,886,,
 2026-12-28,agent-network-access-probe,claude-directory,49,,
 2026-12-28,agent-network-access-probe,clawhub,153,,
 2026-12-28,agent-network-access-probe,cursor-directory,2,0,
