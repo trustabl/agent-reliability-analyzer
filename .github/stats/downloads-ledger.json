@@ -1473,8 +1473,15 @@
   {
    "week": "2026-12-28",
    "product": "agent-network-access-probe",
+   "channel": "claude-directory",
+   "total": 49,
+   "change": null
+  },
+  {
+   "week": "2026-12-28",
+   "product": "agent-network-access-probe",
    "channel": "clawhub",
-   "total": 151,
+   "total": 153,
    "change": null
   },
   {
@@ -1544,7 +1551,7 @@
    "week": "2026-12-28",
    "product": "agent-reliability-analyzer",
    "channel": "clawhub",
-   "total": 300,
+   "total": 304,
    "change": null
   },
   {
@@ -1634,8 +1641,15 @@
   {
    "week": "2026-12-28",
    "product": "agent-reliability-skills",
+   "channel": "claude-directory",
+   "total": 50,
+   "change": null
+  },
+  {
+   "week": "2026-12-28",
+   "product": "agent-reliability-skills",
    "channel": "clawhub",
-   "total": 154,
+   "total": 156,
    "change": null
   },
   {
@@ -1683,6 +1697,20 @@
   {
    "week": "2026-12-28",
    "product": "code-execution-agent-network-access-probe",
+   "channel": "claude-directory",
+   "total": 102,
+   "change": null
+  },
+  {
+   "week": "2026-12-28",
+   "product": "code-execution-agent-network-access-probe",
+   "channel": "claude-directory-apps",
+   "total": 81,
+   "change": 38
+  },
+  {
+   "week": "2026-12-28",
+   "product": "code-execution-agent-network-access-probe",
    "channel": "github",
    "total": 1,
    "change": 0
@@ -1693,6 +1721,20 @@
    "channel": "npm",
    "total": 476,
    "change": 17
+  },
+  {
+   "week": "2026-12-28",
+   "product": "code-execution-agent-reliability-analyzer",
+   "channel": "claude-directory",
+   "total": 71,
+   "change": null
+  },
+  {
+   "week": "2026-12-28",
+   "product": "code-execution-agent-reliability-analyzer",
+   "channel": "claude-directory-apps",
+   "total": 53,
+   "change": 24
   },
   {
    "week": "2026-12-28",
@@ -1712,8 +1754,8 @@
    "week": "2026-12-28",
    "product": "code-execution-agent-reliability-skills",
    "channel": "github",
-   "total": 1,
-   "change": 0
+   "total": 2,
+   "change": 1
   },
   {
    "week": "2026-12-28",
